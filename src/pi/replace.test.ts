@@ -254,17 +254,24 @@ test("replace literal: $ in replacement stays literal (no expansion)", async () 
   });
 });
 
-test("replace literal: case-insensitive via flags", async () => {
-  await withDir(async (dir) => {
-    const f = join(dir, "f.txt");
-    await writeFile(f, "Foo fOo FOO\n");
-    await call(makeReplaceTool(dir, DEFAULT_CONFIG), {
-      path: "f.txt",
-      replacements: [{ literal: true, find: "foo", replace: "x", flags: "i" }],
-    });
-    assert.equal(await readFile(f, "utf-8"), "x x x\n");
-  });
-});
+test("valid replace flags → publish all matches in the requested mode", async () =>
+  withDir(async (dir) => {
+    const path = join(dir, "f.txt");
+    const tool = makeReplaceTool(dir, DEFAULT_CONFIG);
+    for (const { flag, literal, find, before, after } of [
+      { flag: "i", literal: true, find: "foo", before: "Foo fOo FOO\n", after: "X X X\n" },
+      { flag: "g", literal: false, find: "foo", before: "foo FOO foo\n", after: "X FOO X\n" },
+      { flag: "s", literal: false, find: "a.b", before: "a\nb a\nb\n", after: "X X\n" },
+    ]) {
+      await writeFile(path, before);
+      const result = await callTool(tool, {
+        path,
+        replacements: [{ literal, find, flags: flag, replace: "X" }],
+      });
+      assert.equal(reportOf(result, "replace")?.publication, "PUBLISHED", flag);
+      assert.equal(await readFile(path, "utf8"), after, flag);
+    }
+  }));
 
 test("replace aborts catastrophic regex without blocking the event loop or publishing", async () => {
   await withDir(async (dir) => {
@@ -330,19 +337,6 @@ test("replace regex: multiline flag matches line-anchored pattern", async () => 
       replacements: [{ find: "^a$", replace: "A", literal: false, flags: "m" }],
     });
     assert.equal(await readFile(f, "utf-8"), "A\nb\nc\n");
-  });
-});
-
-test("replace regex: dotall flag makes . match newlines", async () => {
-  await withDir(async (dir) => {
-    const f = join(dir, "f.txt");
-    await writeFile(f, "a\nb\n");
-    // a.b only matches across the newline with the `s` (dotall) flag
-    await call(makeReplaceTool(dir, DEFAULT_CONFIG), {
-      path: "f.txt",
-      replacements: [{ find: "a.b", replace: "X", literal: false, flags: "s" }],
-    });
-    assert.equal(await readFile(f, "utf-8"), "X\n");
   });
 });
 

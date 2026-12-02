@@ -47,18 +47,23 @@ function rows(result: ReturnType<typeof neighborhoods>) {
   return result.candidateNeighborhoods?.flatMap((group) => group.rows) ?? [];
 }
 
-test("unique and unresolved failures → no ambiguous neighborhoods", () => {
-  for (const { text, failures } of [
-    {
-      text: "a\nb\nc\n",
-      failures: [failure({ kind: "found", newLine: 2, newHash: "NEW" }), failure({ kind: "none" })],
-    },
-    { text: "", failures: [failure({ kind: "none" })] },
-  ]) {
-    const facts = neighborhoods(text, failures);
-    assert.equal(facts.candidateNeighborhoods, undefined);
-    assert.equal(facts.omittedNeighborhoodRows, undefined);
-  }
+test("shifted and unresolved failures → nearby rows exclude content already shown", () => {
+  const facts = neighborhoods("a\nb\nc\n", [
+    failure({ kind: "found", newLine: 2, newHash: computeLineHash(2, "b", 4) }),
+    { ...failure({ kind: "none" }), opIndex: 1 },
+  ]);
+  const [shifted, unresolved] = facts.failures;
+  assert.ok(shifted.result === "shifted" && "content" in shifted);
+  assert.equal(shifted.content, "b");
+  assert.ok(unresolved.result === "unresolved" && "observed" in unresolved);
+  const formatter = createAnchorFormatter(4);
+  assert.equal(unresolved.observed, formatter.row(1, "a"));
+  assert.deepEqual(rows(facts), [formatter.row(3, "c")]);
+  assert.equal(facts.omittedNeighborhoodRows, undefined);
+
+  const unresolvedOnly = neighborhoods("", [failure({ kind: "none" })]);
+  assert.equal(unresolvedOnly.candidateNeighborhoods, undefined);
+  assert.equal(unresolvedOnly.omittedNeighborhoodRows, undefined);
 });
 
 test("ambiguous CRLF and BOM context → merges sorted windows with copyable anchors", () => {
@@ -198,6 +203,33 @@ test("remaining context budget cannot fit an intermediate row → retain shorter
   assert.ok(Buffer.byteLength(rows(result).join("\n") + "\n") <= DEFAULT_OUTPUT_BUDGETS.blockBytes);
 });
 
+test("shifted and ambiguous candidates → share one neighborhood byte budget", () => {
+  const { blockBytes } = DEFAULT_OUTPUT_BUDGETS;
+  const lines = [
+    "x".repeat(Math.floor(blockBytes * 0.75)),
+    "shifted target",
+    "three",
+    "four",
+    "five",
+    "y".repeat(Math.floor(blockBytes * 0.5)),
+    "seven",
+    "eight",
+    "ambiguous target",
+    "ambiguous target",
+  ];
+  const facts = neighborhoods(lines.join("\n"), [
+    failure({ kind: "found", newLine: 2, newHash: computeLineHash(2, lines[1], 4) }),
+    { ...ambiguous(lines, [9, 10]), opIndex: 1 },
+  ]);
+  const formatter = createAnchorFormatter(4);
+  assert.deepEqual(
+    rows(facts),
+    [1, 3, 4, 5, 7, 8, 9, 10].map((line) => formatter.row(line, lines[line - 1])),
+  );
+  assert.equal(facts.omittedNeighborhoodRows, 1);
+  assert.ok(Buffer.byteLength(JSON.stringify(facts.candidateNeighborhoods)) <= blockBytes);
+});
+
 function rejectedEdit(
   text: string,
   edits: Edit[],
@@ -281,7 +313,6 @@ test("multiple unresolved anchors and candidate context → one recovery survive
     }
     if (fixture.text === "current\nneighbor\nold\nold\n") {
       const row = createAnchorFormatter(DEFAULT_CONFIG.hashLen).row(2, "neighbor");
-      assert.ok(report.candidateNeighborhoods?.some((group) => group.rows.includes(row)));
       const entry = report.failures?.[1];
       assert.ok(entry);
       assert.equal("notShown" in entry, false);
@@ -293,9 +324,40 @@ test("multiple unresolved anchors and candidate context → one recovery survive
         assert.ok("content" in entry);
         assert.equal(entry.content, "neighbor");
       }
+      assert.ok(report.candidateNeighborhoods);
+      assert.ok(report.candidateNeighborhoods.every((group) => !group.rows.includes(row)));
+      assert.equal(report.omittedNeighborhoodRows, undefined);
     }
     assert.equal(Boolean(report.omittedFailures), fixture.omitted);
   }
+});
+
+test("omitted failure entries → their nearby rows remain eligible for context", () => {
+  const lines = ["current", "old", "observed after omission", "new location"];
+  const { hashLen } = DEFAULT_CONFIG;
+  const missing = (line: number) => ({ line, hash: computeLineHash(line, "missing", hashLen) });
+  const edits: Edit[] = [
+    { op: "delete", anchor: oldAnchor },
+    ...Array.from({ length: 16 }, (): Edit => ({ op: "delete", anchor: missing(1) })),
+    { op: "delete", anchor: missing(3) },
+    { op: "delete", anchor: { line: 3, hash: computeLineHash(3, lines[3], hashLen) } },
+  ];
+  const report = rejectedEdit(
+    lines.join("\n"),
+    edits,
+    DEFAULT_CONFIG.shiftRadius,
+    outputBudgetsFor(1),
+  );
+  assert.equal(report.error, "ANCHOR_MISMATCH");
+  assert.equal(report.failures?.[0].result, "shifted");
+  assert.ok(report.failures?.some((entry) => entry.result === "unresolved"));
+  assert.ok((report.omittedFailures ?? 0) >= 2);
+  const formatter = createAnchorFormatter(hashLen);
+  assert.deepEqual(
+    report.candidateNeighborhoods?.flatMap(({ rows }) => rows),
+    [formatter.row(3, lines[2]), formatter.row(4, lines[3])],
+  );
+  assert.equal(report.omittedNeighborhoodRows, undefined);
 });
 
 test("overlapping edits → ordered conflict and shared recovery", () => {

@@ -591,32 +591,45 @@ test("explicit delete → removes an inclusive range", async () =>
     assert.equal(await readFile(file, "utf8"), "c\n");
   }));
 
-test("local and full-file recovery return copyable anchors without changing the rejected batch", async () =>
+test("local and full-file recovery return copyable anchors without changing the rejected batch", async (t) =>
   withDir(async (dir) => {
     const original = "a\nb\n";
     const edit = makeEditOverride(dir, DEFAULT_CONFIG);
-    for (const prefixLines of [1, 40]) {
-      const prefix = "prefix\n".repeat(prefixLines);
-      await writeFile(join(dir, "shift.txt"), prefix + original);
-      const report = failureReport(
+    const file = join(dir, "shift.txt");
+    for (const { name, prefixLines, nearbyLines } of [
+      { name: "local", prefixLines: 1, nearbyLines: [1, 2] },
+      { name: "full-file", prefixLines: 40, nearbyLines: [39, 40, 41] },
+    ]) {
+      await t.test(name, async () => {
+        const prefix = "prefix\n".repeat(prefixLines);
+        const before = prefix + original;
+        await writeFile(file, before);
+        const report = failureReport(
+          await call(edit, {
+            path: file,
+            steps: [{ action: "replace", anchor: h(original, 2), lines: ["B"] }],
+          }),
+        );
+        assert.equal(report.error, "ANCHOR_MISMATCH");
+        assert.equal(report.publication, "NOT_PUBLISHED");
+        const failure = report.failures?.[0];
+        assert.ok(failure && "content" in failure);
+        const replacement = failure.candidate;
+        assert.equal(replacement, h(before, prefixLines + 2));
+        assert.equal(failure.content, "b");
+        const lines = splitLines(before);
+        assert.deepEqual(
+          report.candidateNeighborhoods?.flatMap(({ rows }) => rows),
+          nearbyLines.map((line) => `${h(before, line)}│${lines[line - 1]}`),
+        );
+        assert.equal(report.omittedNeighborhoodRows, undefined);
+        assert.deepEqual(await readFile(file), Buffer.from(before));
         await call(edit, {
-          path: "shift.txt",
-          steps: [{ action: "replace", anchor: h(original, 2), lines: ["B"] }],
-        }),
-      );
-      const failure = report.failures?.[0];
-      assert.ok(failure && "content" in failure);
-      const replacement = failure.candidate;
-      assert.equal(replacement, h(prefix + original, prefixLines + 2));
-      assert.equal(failure.content, "b");
-      assert.match(report.next ?? "", /confirm.*intended target/i);
-      assert.equal(report.candidateNeighborhoods, undefined);
-      assert.equal(await readFile(join(dir, "shift.txt"), "utf8"), prefix + original);
-      await call(edit, {
-        path: "shift.txt",
-        steps: [{ action: "replace", anchor: replacement, lines: ["B"] }],
+          path: file,
+          steps: [{ action: "replace", anchor: replacement, lines: ["B"] }],
+        });
+        assert.equal(await readFile(file, "utf8"), prefix + "a\nB\n");
       });
-      assert.equal(await readFile(join(dir, "shift.txt"), "utf8"), prefix + "a\nB\n");
     }
   }));
 
@@ -1011,7 +1024,11 @@ test("failed steps return candidate code for a verified fused retry", async () =
     assert.equal(failure.cited, stale);
     assert.equal(failure.candidate, candidate);
     assert.equal(failure.content, original[4]);
-    assert.equal(report.candidateNeighborhoods, undefined);
+    const lines = splitLines(before);
+    assert.deepEqual(
+      report.candidateNeighborhoods?.flatMap(({ rows }) => rows),
+      [3, 4, 5, 7, 8, 9].map((line) => `${h(before, line)}│${lines[line - 1]}`),
+    );
     assert.equal(report.omittedFailures, undefined);
     assert.equal(await readFile(file, "utf8"), before);
     assert.equal(commands, 0);
@@ -1185,12 +1202,15 @@ test("unique candidate content is independent of oversized neighboring rows", as
     const failure = report.failures?.[0];
     assert.ok(failure && "content" in failure);
     const { candidate, content } = failure;
-    assert.ok(candidate);
     assert.equal(candidate, h(before, 3));
     assert.equal(content, "target");
-    assert.equal(report.candidateNeighborhoods, undefined);
+    assert.deepEqual(
+      report.candidateNeighborhoods?.flatMap(({ rows }) => rows),
+      [`${h(before, 1)}│header`, `${h(before, 4)}│tail`],
+    );
+    assert.equal(report.omittedNeighborhoodRows, 1);
     assert.equal(report.omittedFailures, undefined);
-    assert.equal(await readFile(file, "utf8"), before);
+    assert.deepEqual(await readFile(file), Buffer.from(before));
     await call(makeEditOverride(dir, DEFAULT_CONFIG), {
       path: file,
       steps: [{ action: "replace", anchor: candidate, lines: ["updated"] }],

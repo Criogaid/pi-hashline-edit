@@ -274,6 +274,48 @@ test("replace flags → accept V8 modes and reject invalid flags before patterns
   }
 });
 
+test("duplicate replace flags → both argument checks reject before opening the file", async (t) => {
+  const cwd = await mkdtemp(join(tmpdir(), "hashline-duplicate-flags-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const path = join(cwd, "target.txt");
+  const original = "foo\n";
+  await writeFile(path, original);
+  const tool = makeReplaceTool(cwd, DEFAULT_CONFIG);
+  const rule = { find: "foo", replace: "bar", literal: false };
+  for (const flags of ["ii", "gg"]) {
+    const replacements = [{ ...rule, flags }];
+    for (const boundary of ["preparation", "execution"]) {
+      await t.test(`${flags} at ${boundary}`, async (t) => {
+        const open = t.mock.method(fs, "open");
+        syncBuiltinESMExports();
+        try {
+          const fromHook = boundary === "execution";
+          let hookRan = false;
+          const result = callTool(
+            tool,
+            { path, replacements: fromHook ? [rule] : replacements },
+            {
+              afterValidation: {
+                get replacements() {
+                  hookRan = true;
+                  return replacements;
+                },
+              },
+            },
+          );
+          await assert.rejects(result, rejectsArgument("replacements[0].flags"));
+          assert.equal(hookRan, fromHook);
+          assert.equal(open.mock.callCount(), 0);
+        } finally {
+          t.mock.restoreAll();
+          syncBuiltinESMExports();
+        }
+        assert.equal(await readFile(path, "utf8"), original);
+      });
+    }
+  }
+});
+
 test("invalid regex pattern → explains literal recovery without changing the requested mode", async (t) => {
   const cwd = await mkdtemp(join(tmpdir(), "hashline-regex-recovery-"));
   t.after(() => rm(cwd, { recursive: true, force: true }));
