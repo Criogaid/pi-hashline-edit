@@ -11,10 +11,7 @@ export function regexSource(find: string, literal: boolean): string {
  * Both matcher modes operate on the shared LF view. Replace's and grep's argument checks
  * compile their regexes with it before any file is read.
  */
-export function buildRegex(find: string, literal: boolean, flagsRaw: string | undefined): RegExp {
-  const set = new Set((flagsRaw ?? "").split(""));
-  set.add("g");
-  const flagStr = [...set].join("");
+export function buildRegex(find: string, literal: boolean, flags = ""): RegExp {
   // The engine's SyntaxError already names the pattern and flags it compiled.
-  return new RegExp(regexSource(find, literal), flagStr);
+  return new RegExp(regexSource(find, literal), flags.includes("g") ? flags : `${flags}g`);
 }
