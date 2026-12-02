@@ -1,10 +1,9 @@
 /**
  * Bounded edit failure facts for the error record: anchor failures with their
- * recovery candidates or observed rows, and ambiguous-candidate neighborhoods.
+ * recovery candidates or observed rows, and nearby rows for those candidates.
  *
- * A failure entry states what was cited and what the search found; a shifted
- * candidate's anchor is stated once, beside its `content`. The `observed` and
- * neighborhood rows are observations, not verified targets. Every list has its
+ * A failure entry states what was cited and what the search found. Neighborhoods
+ * add observations around shifted and ambiguous candidates. Each list has its
  * own byte budget and an explicit omission count. The recovery instruction is
  * the report's `next`, derived from the code in report-schema.ts.
  *
@@ -16,7 +15,7 @@ import { splitLines } from "../core/lines.ts";
 import type { Anchor, AnchorFailure } from "../core/types.ts";
 import { mergeRanges } from "../core/ranges.ts";
 import { HashlineError } from "../core/errors.ts";
-import { formatByteSize, type OutputBudgets } from "./budgets.ts";
+import { formatByteSize, leadingEntriesWithin, type OutputBudgets } from "./budgets.ts";
 import type { AnchorFailureFact, ErrorFacts } from "./report-schema.ts";
 
 type MismatchFacts = ErrorFacts<"ANCHOR_MISMATCH">;
@@ -29,21 +28,22 @@ function selectAmbiguousCandidates(candidates: readonly Anchor[]): readonly Anch
   return candidates.slice(0, MAX_AMBIGUOUS_CANDIDATES);
 }
 
-/** Keep complete rows in contiguous neighborhoods, counting compact JSON bytes. */
+/** Keep complete observation rows in contiguous neighborhoods, lowest lines first. */
 function collectNeighborhoods(
   lines: readonly string[],
-  centers: readonly number[],
-  anchors: AnchorFormatter,
   candidateLines: ReadonlySet<number>,
+  shownLines: ReadonlySet<number>,
+  anchors: AnchorFormatter,
   budget: OutputBudgets,
-) {
+): Pick<MismatchFacts, "candidateNeighborhoods" | "omittedNeighborhoodRows"> {
+  if (candidateLines.size === 0) return {};
   const windows = mergeRanges(
-    centers.map((line) => [
+    Array.from(candidateLines, (line) => [
       Math.max(1, line - CONTEXT_RADIUS),
       Math.min(lines.length, line + CONTEXT_RADIUS) + 1,
     ]),
   );
-  const total = windows.reduce((sum, [start, end]) => sum + end - start, 0);
+  let total = 0;
   const groups: { lines: string; rows: string[] }[] = [];
   let first = 0;
   let previous = -1;
@@ -52,6 +52,8 @@ function collectNeighborhoods(
 
   for (const [start, end] of windows) {
     for (let line = start; line < end; line++) {
+      if (shownLines.has(line)) continue;
+      total++;
       const text = anchors.row(line, lines[line - 1]);
       // Neighborhoods must not bypass the standalone candidate's complete-row limit.
       if (candidateLines.has(line) && Buffer.byteLength(text) > budget.fieldBytes) continue;
@@ -74,34 +76,8 @@ function collectNeighborhoods(
       bytes += added;
     }
   }
-  return { groups, omitted: total - shown };
-}
-
-/** Observation rows around listed ambiguous candidates, lowest lines first. */
-function ambiguousCandidateNeighborhoods(
-  currentLines: readonly string[],
-  failures: readonly AnchorFailure[],
-  anchors: AnchorFormatter,
-  budget: OutputBudgets,
-): Pick<MismatchFacts, "candidateNeighborhoods" | "omittedNeighborhoodRows"> {
-  const centers = failures.flatMap((failure) =>
-    failure.recovery.kind === "ambiguous"
-      ? selectAmbiguousCandidates(failure.recovery.candidates).map((candidate) => candidate.line)
-      : [],
-  );
-  if (centers.length === 0) return {};
-
-  const candidateLines = new Set(centers);
-  for (const failure of failures) {
-    if (failure.recovery.kind === "found") candidateLines.add(failure.recovery.newLine);
-  }
-  const { groups, omitted } = collectNeighborhoods(
-    currentLines,
-    centers,
-    anchors,
-    candidateLines,
-    budget,
-  );
+  if (total === 0) return {};
+  const omitted = total - shown;
   return {
     candidateNeighborhoods: groups,
     ...(omitted ? { omittedNeighborhoodRows: omitted } : {}),
@@ -130,7 +106,7 @@ function failureEntry(
         candidate: anchors.reference(newLine, newHash),
       };
       const content = currentLines[newLine - 1];
-      // The row budget matches the neighborhoods'; the anchor itself is already `candidate`.
+      // Count the full row against the field budget, including the anchor in `candidate`.
       return Buffer.byteLength(anchors.row(newLine, content), "utf8") <= budget.fieldBytes
         ? { ...shifted, content: displayCarriageReturns(content) }
         : { ...shifted, notShown: rowTooLarge };
@@ -167,10 +143,32 @@ export function describeEditFailure(
   budget: OutputBudgets,
 ): HashlineError<"ANCHOR_MISMATCH"> {
   const currentLines = splitLines(currentText);
+  const entries = failures.map((failure) => failureEntry(failure, anchors, currentLines, budget));
+  // Match the prefix kept by the report layer so omitted entries leave their rows eligible.
+  const visibleEntries = leadingEntriesWithin(entries, budget.blockBytes);
+  const candidateLines = new Set<number>();
+  const shownLines = new Set<number>();
+  for (const [index, { recovery, cited }] of failures.entries()) {
+    const entry = visibleEntries[index];
+    switch (recovery.kind) {
+      case "found":
+        candidateLines.add(recovery.newLine);
+        if (entry && "content" in entry) shownLines.add(recovery.newLine);
+        break;
+      case "ambiguous":
+        for (const { line } of selectAmbiguousCandidates(recovery.candidates)) {
+          candidateLines.add(line);
+        }
+        break;
+      case "none":
+        if (entry && "observed" in entry) shownLines.add(cited.line);
+        break;
+    }
+  }
   return new HashlineError("ANCHOR_MISMATCH", "Anchors did not match the current file.", {
     facts: {
-      failures: failures.map((failure) => failureEntry(failure, anchors, currentLines, budget)),
-      ...ambiguousCandidateNeighborhoods(currentLines, failures, anchors, budget),
+      failures: entries,
+      ...collectNeighborhoods(currentLines, candidateLines, shownLines, anchors, budget),
     },
   });
 }

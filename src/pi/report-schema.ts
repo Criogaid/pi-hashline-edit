@@ -228,8 +228,11 @@ const FACT_FIELDS = {
         { lines: Type.String(), rows: Type.Array(Type.String()) },
         { additionalProperties: false },
       ),
+      {
+        description: "Rows near shifted or ambiguous candidates, excluding rows shown in failures.",
+      },
     ),
-    "Inspect the observed neighborhoods before selecting an ambiguous anchor.",
+    "Use nearby rows to confirm a shifted or ambiguous candidate before retrying.",
   ),
   omittedNeighborhoodRows: modelFact(
     count("Neighborhood rows omitted from the byte budget."),
