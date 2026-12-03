@@ -77,7 +77,7 @@ export interface CommandFacts {
  * freshness; a fused call adds the command and the freshness last observed: after the session's
  * Bash call returns, or before it when the command was cancelled or skipped first.
  */
-export type SettledMutation<TDetails, TTool extends MutationToolName> =
+type SettledMutation<TDetails, TTool extends MutationToolName> =
   | { readonly kind: "alone"; readonly outcome: MutationOutcome<TDetails, TTool> }
   | {
       readonly kind: "fused";

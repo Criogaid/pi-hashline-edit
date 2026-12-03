@@ -9,7 +9,7 @@
 
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import type { ConstrainedSamplingConfig } from "@earendil-works/pi-ai";
-import { Type, type TLiteral, type TSchemaOptions } from "typebox";
+import { Type, type TLiteral } from "typebox";
 
 /** Hashline tool factories supply a guideline array, including when it is empty. */
 export type ToolGuidelines = Required<Pick<ToolDefinition, "promptGuidelines">>;
@@ -31,13 +31,11 @@ export const STRICT_SAMPLING = {
 export function literalUnion<const V extends string>(
   values: readonly V[],
   describe?: (value: V) => string,
-  options?: TSchemaOptions,
 ) {
   return Type.Union(
     values.map((value) =>
       describe ? Type.Literal(value, { description: describe(value) }) : Type.Literal(value),
     ) as [TLiteral<V>, ...TLiteral<V>[]],
-    options,
   );
 }
 
