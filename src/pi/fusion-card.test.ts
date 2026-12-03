@@ -445,3 +445,29 @@ test("invalid persisted command snapshots → do not replace valid progress or b
     assert.doesNotMatch(shown, /not-a-command-status|remaining/);
   }
 });
+
+test("foreign then_run snapshot with a hole and a named array property → leaves the prior card intact", () => {
+  const original = harness();
+  original.report(waiting);
+  const initial = original.entries[0];
+  const content = Object.assign(new Array<CommandResult["content"][number]>(1), {
+    map: "overridden",
+  });
+  const malformed = {
+    ...initial,
+    customType: "hashline-then-run-result",
+    data: {
+      ...waiting,
+      command: "succeeded",
+      freshness: "unchanged",
+      mutationCompleted: true,
+      result: { content },
+    },
+  };
+  const resumed = harness([initial, malformed]);
+  assert.equal(resumed.card({ ...malformed, customType: initial.customType }), undefined);
+  assert.match(
+    resumed.card(initial).render(160).join("\n"),
+    /interrupted \(final status unknown\)/,
+  );
+});

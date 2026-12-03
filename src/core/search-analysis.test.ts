@@ -14,6 +14,7 @@ const literal = (text: string): Literal => [...text].map((char) => [char]);
 
 for (const [pattern, ignoreCase, expected] of [
   ["colou?r", false, [literal("color"), literal("colour")]],
+  ["abx{0}cd", false, [literal("abcd")]],
   ["a*", false, undefined],
   ["(?:word|)", false, undefined],
   ["[^a]+", false, undefined],

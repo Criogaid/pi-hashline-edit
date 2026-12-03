@@ -671,6 +671,23 @@ test("small grep payload and a long multibyte path → keeps the only anchored m
     assert.equal(report.outputLimit, undefined);
   }));
 
+test("grep preview ends between surrogate halves → stops before the complete character", async () =>
+  withDir(async (dir) => {
+    const path = join(dir, "a.txt");
+    const units = DEFAULT_OUTPUT_BUDGETS.grepPreviewUnits - 1;
+    const prefix = "x".repeat(units);
+    await writeFile(path, `${prefix}🙂tail`);
+    const { backend } = fakeBackend({ paths: [path] });
+    const result = await callTool(makeMockGrep(dir, DEFAULT_CONFIG, backend), {
+      path,
+      pattern: "x",
+      literal: true,
+    });
+    const [, row = ""] = text(result).split("\n");
+    assert.equal(parseHashline(row)?.content, `[partial, columns 1-${units}] ${prefix}…`);
+    assert.equal(reportOf(result, "grep")?.linePreviewLimit, units);
+  }));
+
 test("a tiny row budget at an astral match → shows the complete character or just an ellipsis", async () =>
   withDir(async (dir) => {
     const path = join(dir, "a.txt");

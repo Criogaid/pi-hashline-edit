@@ -163,6 +163,7 @@ test("invalid serialized report → retains the raw diagnostic", () => {
     '{"tool":"edit","arbitrary":"user file"}',
     '{"tool":"replace","error":"NO_MATCH","message":"missing rule"}',
     '{"tool":"write","error":"TARGET_EXISTS","rule":1}',
+    '{"tool":"edit","error":"OPERATION_ABORTED"}',
     JSON.stringify({ ...JSON.parse(valid), tool: "foreign" }),
     JSON.stringify({
       ...JSON.parse(valid),

@@ -17,6 +17,22 @@ const local = "JS-to-rg translation contract";
 
 export const REGEX_TRANSLATION_CORPUS: readonly RegexWitness[] = [
   {
+    pattern: "a\\uD83D\\B\\uDE42b",
+    ignoreCase: false,
+    hits: ["a🙂b"],
+    misses: ["a😁b", "ab"],
+    rejectCandidates: false,
+    source: local,
+  },
+  {
+    pattern: "^abx{0}cd$",
+    ignoreCase: false,
+    hits: ["abcd"],
+    misses: ["abxcd"],
+    rejectCandidates: true,
+    source: local,
+  },
+  {
     pattern: "(?:([])\\1|b)",
     ignoreCase: false,
     hits: ["b"],

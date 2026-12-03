@@ -42,14 +42,15 @@ test("repeated all-file candidates → count each file once toward the scan budg
   assert.equal(reportOf(result, "grep")?.scanLimit, undefined);
 });
 
-test("all-file candidates exceed the scan budget → stop listing and retain scan facts with or without matches", async (t) => {
+test("all-file candidates reach the scan budget exactly → stop before the next file and report the limit", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "hl-grep-scan-budget-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const scanLimitNext = OUTCOME_NEXT.find(([fact]) => fact === "scanLimit")?.[1];
   assert.ok(scanLimitNext);
   const padding: string[] = [];
+  const fixtureBytes = Buffer.byteLength("abc\n");
   // NUL files consume real scan bytes without building large regex inputs or exceeding the per-file cap.
-  for (let remaining = MAX_UNNARROWED_SCAN_BYTES; remaining > 0; ) {
+  for (let remaining = MAX_UNNARROWED_SCAN_BYTES - fixtureBytes; remaining > 0; ) {
     const size = Math.min(remaining, MAX_MULTILINE_SEARCH_BYTES);
     const path = join(directory, `padding-${padding.length}.bin`);
     await writeFile(path, "");
@@ -74,6 +75,7 @@ test("all-file candidates exceed the scan budget → stop listing and retain sca
     },
   ]) {
     await t.test(scenario.name, async () => {
+      assert.equal(Buffer.byteLength(scenario.source), fixtureBytes);
       await writeFile(fixture, scenario.source);
       const offered: string[] = [];
       let stopped = false;

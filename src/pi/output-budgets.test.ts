@@ -12,7 +12,7 @@ import { computeLineHash } from "../core/hash.ts";
 import { openTestSession } from "../testing/session.testing.ts";
 import { createAnchorFormatter } from "./anchor-format.ts";
 import { formatArgumentError } from "./argument-error.ts";
-import { formatByteSize, outputBudgetsFor } from "./budgets.ts";
+import { formatByteSize, leadingEntriesWithin, outputBudgetsFor } from "./budgets.ts";
 import { DEFAULT_CONFIG } from "./tool-factories.testing.ts";
 import { makeEditOverride } from "./tool-factories.testing.ts";
 import { describeEditFailure } from "./failure-context.ts";
@@ -49,6 +49,13 @@ test("byte budget sizes include fractional KiB → round to one decimal and pres
   ] as const) {
     assert.equal(formatByteSize(bytes), expected);
   }
+});
+
+test("a multibyte diagnostic list at the byte limit → keeps the exact fitting prefix", () => {
+  const entries = ["文", "🙂"];
+  const bytes = Buffer.byteLength(JSON.stringify(entries));
+  assert.deepEqual(leadingEntriesWithin(entries, bytes), entries);
+  assert.deepEqual(leadingEntriesWithin(entries, bytes - 1), entries.slice(0, 1));
 });
 
 test("model budget grows → argument issues remain complete JSON with counted omissions", () => {
