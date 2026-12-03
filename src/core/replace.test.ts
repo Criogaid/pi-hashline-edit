@@ -105,6 +105,14 @@ test("replacement at the file start → retains the original BOM at byte zero", 
   }
 });
 
+test("two-digit reference one past the last capture → use the first digit and keep the second", () => {
+  const source = "abcdefghi";
+  const result = applyReplacements(source, [
+    { find: "(a)(b)(c)(d)(e)(f)(g)(h)(i)", replace: "$10", literal: false },
+  ]);
+  assert.equal(result.text, "a0");
+});
+
 test("replacement joins beside LF → preserve standalone CR content", async (t) => {
   const literal = (find: string, replace: string): Replacement => ({
     find,
@@ -228,6 +236,14 @@ test("replacement rejection → reports all unmatched rules or the conflicting r
       message: "Matches of two rules overlap.",
       facts: { conflict: ["replacements[0]", "replacements[1]"], line: 2 },
     })),
+    {
+      name: "overlap before LF after two CRLF boundaries",
+      source: "a\r\nb\r\nxy\nz",
+      rules: [literal("xy"), literal("y")],
+      code: "OVERLAPPING_MATCHES",
+      message: "Matches of two rules overlap.",
+      facts: { conflict: ["replacements[0]", "replacements[1]"], line: 3 },
+    },
     {
       name: "overlap on first line",
       source: "abcd",

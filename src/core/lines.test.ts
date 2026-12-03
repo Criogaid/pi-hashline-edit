@@ -6,6 +6,7 @@ import {
   splitLines,
   newLineSeparator,
   hasFinalNewline,
+  restoreLineEndings,
 } from "./lines.ts";
 
 test("splitLines edge cases", () => {
@@ -60,4 +61,8 @@ test("LF views map every UTF-16 boundary back to original CRLF bytes", () => {
       );
     }
   }
+});
+
+test("replacement adds boundaries after mixed separators → reuse the last matched separator", () => {
+  assert.equal(restoreLineEndings("w\nx\ny\nz", "a\r\nb\nc", "\r\n"), "w\r\nx\ny\nz");
 });

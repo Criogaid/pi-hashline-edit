@@ -295,6 +295,18 @@ test("replacing one line with several keeps the block's trailing gap", () => {
   if (result.ok) assert.equal(result.text, "a\r\nX\r\nY\r\nZ\nc\r\nd");
 });
 
+test("shrinking a mixed-ending range → keep the separator after the range", () => {
+  const before = "a\r\nb\nc";
+  const result = applyEdits(
+    before,
+    [{ op: "replace", anchor: at(before, 1), end: at(before, 2), body: ["X"] }],
+    4,
+    15,
+  );
+  assert.ok(result.ok);
+  assert.equal(result.text, "X\nc");
+});
+
 test("a file without a final newline keeps not having one", () => {
   const text = "a\nb";
   const r = applyEdits(text, [{ op: "replace", anchor: at(text, 2), body: ["B"] }], 4, 15);
@@ -473,6 +485,8 @@ test("full-file recovery collects both sides while preserving local candidate pr
     { positions: [3, 95], selected: [3, 95] },
     { positions: [3, 49, 95], selected: [49] },
     { positions: [3, 49, 51, 95], selected: [49, 51] },
+    { positions: [3, 35, 95], selected: [35] },
+    { positions: [66], selected: [66] },
   ]) {
     const lines = Array.from({ length: 100 }, () => "filler");
     for (const line of positions) lines[line - 1] = "target";
@@ -637,6 +651,17 @@ test("appending a blank line to a terminated blank line → retain the added log
   assert(result.ok);
   assert.equal(result.text, "A\n\n\n");
   assert.equal(splitLines(result.text).length, splitLines(text).length + 1);
+});
+
+test("valid range start and stale end → reject the delete", () => {
+  const before = "keep\nold\n";
+  const current = "keep\nnew\n";
+  const end = at(before, 2);
+  const result = applyEdits(current, [{ op: "delete", anchor: at(before, 1), end }], 4, 15);
+  assert.ok(!result.ok);
+  assert.deepEqual(result.failures, [
+    { opIndex: 0, which: "end", op: "delete", cited: end, recovery: { kind: "none" } },
+  ]);
 });
 
 test("bad range anchors → aggregate anchor and end failures for every operation", () => {
