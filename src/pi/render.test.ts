@@ -27,6 +27,7 @@ import { generateMutationDetails } from "./mutation-result.ts";
 import { createActionFusionScheduler } from "./action-fusion.ts";
 import { DEFAULT_CONFIG } from "./tool-factories.testing.ts";
 import { toDisplayLines } from "./grep-render.ts";
+import { createAnchorFormatter } from "./anchor-format.ts";
 import { CONTEXT_GAP, parseFileHeader } from "./grep-output.ts";
 import { makeReadOverride } from "./tool-factories.testing.ts";
 import { callTool } from "./tool-call.testing.ts";
@@ -626,6 +627,7 @@ test("terminal controls in grep output → display as literal escapes", async (t
   const escaped = String.raw`\u001b]0;demo\u0007\u009b`;
 
   await t.test("anchored file group", () => {
+    const formatter = createAnchorFormatter(DEFAULT_CONFIG.hashLen);
     const raw = [
       "example.txt · 2 matches",
       formatter.row(1, `  ${controls}\ttail`),
