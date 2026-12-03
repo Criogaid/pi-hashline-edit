@@ -735,6 +735,61 @@ test('read with anchors coerced from "false" → expanded card preserves the fil
     assert.deepEqual(rendered.slice(1), ["   1: first", "   2: second"]);
   }));
 
+test("terminal controls in read output → display as literal escapes in the expanded card", async (t) =>
+  withDir(async (dir) => {
+    const path = "controls.txt";
+    const rows = ["start\u001b]0;demo\u0007\u009bend", "left\tright", "before\rafter"];
+    await writeFile(join(dir, path), rows.join("\n") + "\n");
+    const tool = makeReadOverride(dir, DEFAULT_CONFIG);
+    const formatter = createAnchorFormatter(DEFAULT_CONFIG.hashLen);
+    const header = `${path} · 3 lines`;
+    const options = { expanded: true, isPartial: false };
+
+    for (const anchors of [true, false]) {
+      await t.test(`anchors: ${anchors}`, async () => {
+        const args = { path, anchors };
+        const result = await callTool(tool, args);
+        const payload = result.content[0];
+        assert.equal(payload.type, "text");
+        const modelText = anchors
+          ? [header, ...rows.map((row, index) => formatter.row(index + 1, row))].join("\n")
+          : [rows[0], rows[1], "before␍after"].join("\n");
+        assert.equal(payload.text, modelText);
+
+        // An unanchored result hook can supply a raw CR, which the file reader displays as ␍.
+        const cardResult = anchors
+          ? result
+          : { ...result, content: [{ type: "text" as const, text: rows.join("\n") }] };
+        const rendered = tool
+          .renderResult(cardResult, options, stubTheme, {
+            ...options,
+            args,
+            cwd: dir,
+            toolCallId: "read-controls",
+            state: {},
+            lastComponent: undefined,
+            durationMs: undefined,
+            invalidate() {},
+            executionStarted: true,
+            argsComplete: true,
+            isError: false,
+            showImages: false,
+            outputPad: 0,
+            keyText: () => "",
+            keyHint: (_key, description) => description,
+          })
+          .render(120)
+          .map((line) => line.trimEnd());
+        assert.deepEqual(rendered, [
+          header,
+          String.raw`   1: start\u001b]0;demo\u0007\u009bend`,
+          "   2: left   right",
+          anchors ? "   3: before␍after" : String.raw`   3: before\u000dafter`,
+        ]);
+      });
+    }
+  }));
+
 test("read window whose line numbers differ in width → TUI rows share one line-number column", async () =>
   withDir(async (dir) => {
     const tool = makeReadOverride(dir, DEFAULT_CONFIG);

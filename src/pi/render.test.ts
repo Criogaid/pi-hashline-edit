@@ -620,6 +620,31 @@ test("grep renders plain and anchored rows in one group without exposing hashes"
   ]);
 });
 
+test("terminal controls in grep output → display as literal escapes", async (t) => {
+  const unstyledTheme = { fg: (_color, text) => text } satisfies Pick<typeof theme, "fg">;
+  const controls = "\u001b]0;demo\u0007\u009b";
+  const escaped = String.raw`\u001b]0;demo\u0007\u009b`;
+
+  await t.test("anchored file group", () => {
+    const raw = [
+      "example.txt · 2 matches",
+      formatter.row(1, `  ${controls}\ttail`),
+      formatter.row(2, "  ordinary text"),
+    ].join("\n");
+    assert.deepEqual(toDisplayLines(raw, unstyledTheme as typeof theme), [
+      "example.txt · 2 matches",
+      `   1: › ${escaped}\ttail`,
+      "   2: › ordinary text",
+    ]);
+  });
+
+  await t.test("plain line outside a file group", () => {
+    assert.deepEqual(toDisplayLines(`plain ${controls}`, unstyledTheme as typeof theme), [
+      `plain ${escaped}`,
+    ]);
+  });
+});
+
 test("grep gap row between two groups of one file → TUI keeps it between their aligned rows", () => {
   initTheme("dark");
   const raw = ["a.txt · 2 matches", "1#ABCD│alpha", CONTEXT_GAP, "12#ABCD│beta"].join("\n");
