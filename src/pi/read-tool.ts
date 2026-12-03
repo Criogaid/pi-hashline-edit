@@ -28,7 +28,7 @@ import { IsString, IsUnion, Type, type TSchema } from "typebox";
 import { scanTextLines } from "./text-stream.ts";
 import { createAnchorFormatter, displayCarriageReturns, parseHashline } from "./anchor-format.ts";
 import { serializePath } from "./path.ts";
-import { renderToolError, reportLines, splitReport } from "./render.ts";
+import { escapeControls, renderToolError, reportLines, splitReport } from "./render.ts";
 import { POSITIVE_SAFE_INTEGER, STRICT_SAMPLING } from "./schema.ts";
 import { HashlineError } from "../core/errors.ts";
 import { requireRegularFile } from "./file-read.ts";
@@ -120,7 +120,7 @@ function renderReadBody(
     const row = parseRow(lines[i], i);
     if (!row) break;
     lineNos.push(row.lineNo);
-    detabbed.push(row.content.replace(/\t/g, "   "));
+    detabbed.push(escapeControls(row.content.replace(/\t/g, "   ")));
   }
 
   // Highlight the entire block for multi-line constructs; fall back if rows cannot be aligned.

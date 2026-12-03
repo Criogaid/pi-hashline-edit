@@ -6,6 +6,7 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { parseDisplayRow } from "./anchor-format.ts";
 import { CONTEXT_GAP, parseFileHeader } from "./grep-output.ts";
+import { escapeControls } from "./render.ts";
 
 /** Leading spaces and tabs of a row's content. */
 function indentation(text: string): number {
@@ -53,7 +54,7 @@ export function toDisplayLines(raw: string, theme: Theme): string[] {
   const out: string[] = [];
   for (const group of blocks) {
     if (typeof group === "string") {
-      out.push(theme.fg("toolOutput", group));
+      out.push(theme.fg("toolOutput", escapeControls(group)));
       continue;
     }
     const { path, summary } = group.header;
@@ -69,7 +70,7 @@ export function toDisplayLines(raw: string, theme: Theme): string[] {
       out.push(
         theme.fg("dim", `   ${lineNo.padStart(lineNoWidth)}: `) +
           marker +
-          theme.fg("toolOutput", content.slice(base)),
+          theme.fg("toolOutput", escapeControls(content.slice(base))),
       );
     }
   }

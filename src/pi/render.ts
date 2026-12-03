@@ -278,12 +278,17 @@ function formatRequestArguments(args: unknown): string {
   }
 }
 
-/** Format raw call arguments under a dim label, escaping control characters that could alter TUI output. */
-function requestArgumentLines(args: unknown, theme: Theme): string[] {
-  const safe = formatRequestArguments(args).replace(
+/** Show control characters as `\uXXXX`, except tab and LF: file text and arguments must not change the terminal. */
+export function escapeControls(text: string): string {
+  return text.replace(
     /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g,
     (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`,
   );
+}
+
+/** Format raw call arguments under a dim label. */
+function requestArgumentLines(args: unknown, theme: Theme): string[] {
+  const safe = escapeControls(formatRequestArguments(args));
   return [
     theme.fg("dim", "arguments:"),
     ...safe.split("\n").map((line) => theme.fg("muted", `  ${line}`)),
