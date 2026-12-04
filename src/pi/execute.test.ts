@@ -18,6 +18,7 @@ import { makeReplaceTool } from "./tool-factories.testing.ts";
 import { makeGrepOverride } from "./tool-factories.testing.ts";
 import { createActionFusionScheduler } from "./action-fusion.ts";
 import { computeLineHash } from "../core/hash.ts";
+import { ROW_SEPARATOR } from "./anchor-format.ts";
 import { splitLines } from "../core/lines.ts";
 import { callTool } from "./tool-call.testing.ts";
 import { DEFAULT_CONFIG } from "./tool-factories.testing.ts";
@@ -49,7 +50,7 @@ function h(text: string, line: number) {
 
 /** Extract a `LINE#HASH` anchor from a read/edit result text block. */
 function anchorLine(block: string, line: number) {
-  const m = new RegExp(`^${line}#([0-9A-Z]+)(?:│|$)`, "m").exec(block);
+  const m = new RegExp(`^${line}#([0-9A-Z]+)(?:§|$)`, "m").exec(block);
   if (!m) throw new Error(`line ${line} anchor not found in block`);
   return `${line}#${m[1]}`;
 }
@@ -215,7 +216,7 @@ test("unresolved observations require target confirmation before retrying a move
     assert.match(report.next ?? "", /confirm.*intended target.*before reusing/i);
     const failure = report.failures?.[0];
     assert.ok(failure && "observed" in failure);
-    assert.match(failure.observed, /^5#[0-9A-Z]+│changed$/);
+    assert.match(failure.observed, /^5#[0-9A-Z]+§changed$/);
     const read = await call(makeReadOverride(dir, DEFAULT_CONFIG), { path: "recover.txt" });
     const retryAnchor = anchorLine(read.content[0].text, 7);
     await call(edit, {
@@ -480,7 +481,7 @@ test("invalid anchors and conflicting fields fail before changing the file", asy
     const anchor = h(original, 1);
     const invalid = [
       { action: "replace", anchor: { line: 1, hash: anchor.split("#")[1] }, lines: ["changed"] },
-      ...["0#ABCD", "-1#ABCD", "1.5#ABCD", "1#", "1#abcd", "1#ABCD│a", "9007199254740993#ABCD"].map(
+      ...["0#ABCD", "-1#ABCD", "1.5#ABCD", "1#", "1#abcd", "1#ABCD§a", "9007199254740993#ABCD"].map(
         (anchor) => ({ action: "replace", anchor, lines: ["changed"] }),
       ),
       { action: "insert_after", anchor, end: anchor, lines: ["changed"] },
@@ -620,7 +621,7 @@ test("local and full-file recovery return copyable anchors without changing the 
         const lines = splitLines(before);
         assert.deepEqual(
           report.candidateNeighborhoods?.flatMap(({ rows }) => rows),
-          nearbyLines.map((line) => `${h(before, line)}│${lines[line - 1]}`),
+          nearbyLines.map((line) => `${h(before, line)}${ROW_SEPARATOR}${lines[line - 1]}`),
         );
         assert.equal(report.omittedNeighborhoodRows, undefined);
         assert.deepEqual(await readFile(file), Buffer.from(before));
@@ -1027,7 +1028,7 @@ test("failed steps return candidate code for a verified fused retry", async () =
     const lines = splitLines(before);
     assert.deepEqual(
       report.candidateNeighborhoods?.flatMap(({ rows }) => rows),
-      [3, 4, 5, 7, 8, 9].map((line) => `${h(before, line)}│${lines[line - 1]}`),
+      [3, 4, 5, 7, 8, 9].map((line) => `${h(before, line)}${ROW_SEPARATOR}${lines[line - 1]}`),
     );
     assert.equal(report.omittedFailures, undefined);
     assert.equal(await readFile(file, "utf8"), before);
@@ -1085,8 +1086,8 @@ test("ambiguous candidates include distinguishing neighborhoods for a verified r
       ["2-8", "12-18"],
     );
     const context = report.candidateNeighborhoods?.flatMap((group) => group.rows).join("\n") ?? "";
-    assert.ok(context.includes(`${h(before, 4)}│function primary() {`));
-    assert.ok(context.includes(`${h(before, 14)}│function secondary() {`));
+    assert.ok(context.includes(`${h(before, 4)}${ROW_SEPARATOR}function primary() {`));
+    assert.ok(context.includes(`${h(before, 14)}${ROW_SEPARATOR}function secondary() {`));
     assert.equal(anchorLine(context, 5), h(before, 5));
     assert.equal(await readFile(file, "utf8"), before);
     await call(edit, {
@@ -1206,7 +1207,7 @@ test("unique candidate content is independent of oversized neighboring rows", as
     assert.equal(content, "target");
     assert.deepEqual(
       report.candidateNeighborhoods?.flatMap(({ rows }) => rows),
-      [`${h(before, 1)}│header`, `${h(before, 4)}│tail`],
+      [`${h(before, 1)}${ROW_SEPARATOR}header`, `${h(before, 4)}${ROW_SEPARATOR}tail`],
     );
     assert.equal(report.omittedNeighborhoodRows, 1);
     assert.equal(report.omittedFailures, undefined);
@@ -1326,7 +1327,7 @@ test("unresolved snapshot rows support direct retry and revalidate after further
     const failure = report.failures?.[0];
     assert.ok(failure && "observed" in failure);
     const diagnostic = failure.observed;
-    assert.match(diagnostic, /^2#[0-9A-Z]+│target = pending$/);
+    assert.match(diagnostic, /^2#[0-9A-Z]+§target = pending$/);
     assert.deepEqual(await readFile(file), Buffer.from(current));
     const retryAnchor = anchorLine(diagnostic, 2);
     const changedAgain = current.replace("pending", "other");
@@ -1414,7 +1415,7 @@ test("ambiguous failure lists and neighborhoods select the same first eight cand
     );
     const rows = report.candidateNeighborhoods?.flatMap((group) => group.rows) ?? [];
     for (const position of positions.slice(0, 8))
-      assert.ok(rows.includes(`${h(text, position)}│target`));
+      assert.ok(rows.includes(`${h(text, position)}${ROW_SEPARATOR}target`));
     assert.ok(!JSON.stringify(report).includes(h(text, 84)));
     assert.equal(await readFile(join(dir, "candidates.txt"), "utf8"), text);
   }));

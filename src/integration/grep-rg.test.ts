@@ -31,6 +31,7 @@ import { COMMON_RG_ARGS, runRgPaths } from "../pi/rg-process.ts";
 const { DEFAULT_OUTPUT_BUDGETS } = await import("../pi/tool-factories.testing.ts");
 const MAX_RG_RECORD_BYTES = 16 * 1024 * 1024;
 import { computeLineHash } from "../core/hash.ts";
+import { ROW_SEPARATOR } from "../pi/anchor-format.ts";
 import { callTool } from "../pi/tool-call.testing.ts";
 import { pairwise } from "../testing/pairwise.testing.ts";
 const { DEFAULT_CONFIG, makeGrepOverride } = await import("../pi/tool-factories.testing.ts");
@@ -58,7 +59,7 @@ test("real rg emits anchored matches from a temporary directory", async () => {
     for (const pattern of ["needle", ["needle"]]) {
       const result: any = await invoke(tool, "0", { pattern, literal: true }, undefined, undefined);
       assert.match(result.content[0].text, /fixture\.ts · 1 match/);
-      assert.match(result.content[0].text, /1#[0-9A-Z]+│needle/);
+      assert.match(result.content[0].text, /1#[0-9A-Z]+§needle/);
     }
   } finally {
     await rm(directory, { recursive: true, force: true });
@@ -113,7 +114,7 @@ test("real rg uses smart-case across OR patterns and Unicode matches", async () 
       undefined,
     );
     assert.match(lower.content[0].text, /fixture\.ts · 3 matches/);
-    assert.match(lower.content[0].text, /│FOO abc/);
+    assert.match(lower.content[0].text, /§FOO abc/);
     const mixed = await invoke(
       tool,
       "0",
@@ -122,11 +123,11 @@ test("real rg uses smart-case across OR patterns and Unicode matches", async () 
       undefined,
     );
     assert.match(mixed.content[0].text, /fixture\.ts · 2 matches/);
-    assert.doesNotMatch(mixed.content[0].text, /│FOO abc/);
+    assert.doesNotMatch(mixed.content[0].text, /§FOO abc/);
     const unicode = await invoke(tool, "0", { literal: true, pattern: "k" }, undefined, undefined);
     assert.match(unicode.content[0].text, /fixture\.ts · 1 match/);
-    assert.match(unicode.content[0].text, /│k zip/);
-    assert.doesNotMatch(unicode.content[0].text, /│K zip/);
+    assert.match(unicode.content[0].text, /§k zip/);
+    assert.doesNotMatch(unicode.content[0].text, /§K zip/);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -146,7 +147,7 @@ test("explicit ignoreCase overrides smart-case for regex and literal queries", a
       undefined,
     );
     assert.match(sensitive.content[0].text, /fixture\.txt · 1 match/);
-    assert.match(sensitive.content[0].text, /2#[0-9A-Z]+│foo/);
+    assert.match(sensitive.content[0].text, /2#[0-9A-Z]+§foo/);
     const insensitive = await invoke(
       tool,
       "0",
@@ -205,9 +206,9 @@ test("owned rg processes ignore RIPGREP_CONFIG_PATH", async () => {
       undefined,
     );
     assert.match(result.content[0].text, /fixture\.ts · 2 matches/);
-    assert.match(result.content[0].text, /│foo/);
-    assert.match(result.content[0].text, /│FOO/);
-    assert.doesNotMatch(result.content[0].text, /│bar/);
+    assert.match(result.content[0].text, /§foo/);
+    assert.match(result.content[0].text, /§FOO/);
+    assert.doesNotMatch(result.content[0].text, /§bar/);
     const lineOnly = await invoke(tool, "0", { pattern: "foo\\nbar", literal: false });
     assert.equal(lineOnly.isError, undefined);
     assert.equal(grepCounts(lineOnly).matches, 0);
@@ -238,14 +239,14 @@ test("real rg separates exact text from regex", async () => {
       hostCompiles(source),
     )) {
       const result = await invoke(tool, "regex", { pattern, literal: false });
-      assert.match(result.content[0].text, /│foo/);
+      assert.match(result.content[0].text, /§foo/);
     }
     const regex = await invoke(tool, "regex-punctuation", { pattern: "foo(0)", literal: false });
-    assert.match(regex.content[0].text, /│foo0/);
-    assert.doesNotMatch(regex.content[0].text, /│foo\(0\)/);
+    assert.match(regex.content[0].text, /§foo0/);
+    assert.doesNotMatch(regex.content[0].text, /§foo\(0\)/);
     for (const pattern of ["foo(0)", "queueTool(", "foo(?=bar)"]) {
       const result = await invoke(tool, "literal", { pattern, literal: true });
-      assert.ok(result.content[0].text.includes(`│${pattern}`));
+      assert.ok(result.content[0].text.includes(`${ROW_SEPARATOR}${pattern}`));
     }
     const missing = await invoke(tool, "no-match", { pattern: "missing(", literal: true });
     assert.equal(grepCounts(missing).matches, 0);
@@ -268,7 +269,7 @@ test("real rg keeps CRLF line-end anchors with regex OR matching", async () => {
       undefined,
     );
     assert.match(ending.content[0].text, /fixture\.ts · 1 match/);
-    assert.match(ending.content[0].text, /2#[0-9A-Z]+│alpha beta$/);
+    assert.match(ending.content[0].text, /2#[0-9A-Z]+§alpha beta$/);
     const alternatives = await invoke(
       tool,
       "0",
@@ -277,7 +278,7 @@ test("real rg keeps CRLF line-end anchors with regex OR matching", async () => {
       undefined,
     );
     assert.match(alternatives.content[0].text, /fixture\.ts · 2 matches/);
-    assert.match(alternatives.content[0].text, /3#[0-9A-Z]+│alpha only$/);
+    assert.match(alternatives.content[0].text, /3#[0-9A-Z]+§alpha only$/);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -298,7 +299,7 @@ test("real rg finds a late OR match and respects the line limit", async () => {
       undefined,
       undefined,
     );
-    assert.match(result.content[0].text, /4097#[0-9A-Z]+│foo keep$/m);
+    assert.match(result.content[0].text, /4097#[0-9A-Z]+§foo keep$/m);
     assert.doesNotMatch(result.content[0].text, /foo keep later|4098#/);
     assert.equal(grepCounts(result).matches, 1);
     assert.equal(reportOf(result, "grep")?.matchLimit, 1);
@@ -611,7 +612,7 @@ test("explicit file with different case and a glob → admits the same file on a
   assert.equal(grepCounts(result).matches, 1);
   assert.equal(grepCounts(result).files, 1);
   assert.equal(result.content[0].type, "text");
-  assert.match(result.content[0].text, /1#[0-9A-Z]+│needle/);
+  assert.match(result.content[0].text, /1#[0-9A-Z]+§needle/);
   assert.equal(reportOf(result, "grep")?.diagnostics, undefined);
 });
 
@@ -806,7 +807,7 @@ test("directory traversal skips symlinks but explicit linked directories and fil
     const resultPath = header.slice(0, header.lastIndexOf(" · "));
     assert.equal(resultPath.replace(/\\/g, "/"), "link/linked.txt");
     assert.equal(found.content[0].text.match(/ · 1 match/g)?.length, 1);
-    const anchor = anchored.slice(0, anchored.indexOf("│"));
+    const anchor = anchored.slice(0, anchored.indexOf(ROW_SEPARATOR));
     const edit: any = makeEditOverride(root, DEFAULT_CONFIG);
     await invoke(
       edit,
@@ -847,9 +848,9 @@ test("line-based grep uses context for display but never matches across CRLF", a
       undefined,
     );
     assert.match(context.content[0].text, /fixture\.txt · 1 match/);
-    assert.match(context.content[0].text, /1#[0-9A-Z]+│alpha/);
-    assert.match(context.content[0].text, /2#[0-9A-Z]+│beta/);
-    assert.doesNotMatch(context.content[0].text, /3#[0-9A-Z]+│gamma/);
+    assert.match(context.content[0].text, /1#[0-9A-Z]+§alpha/);
+    assert.match(context.content[0].text, /2#[0-9A-Z]+§beta/);
+    assert.doesNotMatch(context.content[0].text, /3#[0-9A-Z]+§gamma/);
     for (const [pattern, literal] of [
       ["alpha\\nbeta", false],
       ["alpha\nbeta", true],
@@ -886,8 +887,8 @@ test("multiline grep anchors CRLF spans and counts overlapping physical lines on
       undefined,
     );
     assert.match(regex.content[0].text, /fixture\.txt · 2 matches/);
-    assert.match(regex.content[0].text, /1#[0-9A-Z]+│alpha/);
-    assert.match(regex.content[0].text, /2#[0-9A-Z]+│beta/);
+    assert.match(regex.content[0].text, /1#[0-9A-Z]+§alpha/);
+    assert.match(regex.content[0].text, /2#[0-9A-Z]+§beta/);
     const literal = await invoke(
       tool,
       "0",
@@ -947,7 +948,7 @@ test("multiline grep anchors CRLF spans and counts overlapping physical lines on
     );
     assert.match(boundary.content[0].text, /fixture\.txt · 1 match/);
     const edit: any = makeEditOverride(directory, DEFAULT_CONFIG);
-    const anchor = regex.content[0].text.match(/(2#[0-9A-Z]+)│beta/)?.[1];
+    const anchor = regex.content[0].text.match(/(2#[0-9A-Z]+)§beta/)?.[1];
     assert.ok(anchor);
     await invoke(
       edit,
@@ -976,8 +977,8 @@ test("multiline grep preserves BOM and standalone CR while normalizing CRLF", as
       undefined,
     );
     assert.match(result.content[0].text, /fixture\.txt · 2 matches/);
-    assert.match(result.content[0].text, /1#[0-9A-Z]+│\uFEFFalpha␍solo/);
-    assert.match(result.content[0].text, /2#[0-9A-Z]+│beta/);
+    assert.match(result.content[0].text, /1#[0-9A-Z]+§\uFEFFalpha␍solo/);
+    assert.match(result.content[0].text, /2#[0-9A-Z]+§beta/);
     const literal = await invoke(
       tool,
       "0",
@@ -1005,7 +1006,7 @@ test("multiline grep anchors empty lines and line-start zero-width matches", asy
       undefined,
     );
     assert.match(span.content[0].text, /fixture\.txt · 3 matches/);
-    assert.match(span.content[0].text, /2#[0-9A-Z]+│\n3#[0-9A-Z]+│beta/);
+    assert.match(span.content[0].text, /2#[0-9A-Z]+§\n3#[0-9A-Z]+§beta/);
     const starts = await invoke(
       tool,
       "0",
@@ -1014,8 +1015,8 @@ test("multiline grep anchors empty lines and line-start zero-width matches", asy
       undefined,
     );
     assert.match(starts.content[0].text, /fixture\.txt · 3 matches/);
-    assert.match(starts.content[0].text, /1#[0-9A-Z]+│alpha/);
-    assert.match(starts.content[0].text, /3#[0-9A-Z]+│beta/);
+    assert.match(starts.content[0].text, /1#[0-9A-Z]+§alpha/);
+    assert.match(starts.content[0].text, /3#[0-9A-Z]+§beta/);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -1041,7 +1042,7 @@ test("multiline zero-width EOF stays on the last existing physical line", {
         assert.equal(grepCounts(result).matches, 0);
       } else {
         assert.match(result.content[0].text, /fixture\.txt · 1 match/);
-        assert.match(result.content[0].text, /1#[0-9A-Z]+│last line/);
+        assert.match(result.content[0].text, /1#[0-9A-Z]+§last line/);
       }
     }
   } finally {
@@ -1093,7 +1094,7 @@ test("files and count modes aggregate only matching lines inside the limit", asy
       undefined,
     );
     assert.match(contextual.content[0].text, /a\.txt · 1 match/);
-    assert.match(contextual.content[0].text, /2#[0-9A-Z]+│needle/);
+    assert.match(contextual.content[0].text, /2#[0-9A-Z]+§needle/);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -1126,8 +1127,8 @@ test("real rg accepts wildcard-only regexes and preserves limits and literal mod
       undefined,
       undefined,
     );
-    assert.match(limited.content[0].text, /1#[0-9A-Z]+│first/);
-    assert.doesNotMatch(limited.content[0].text, /[23]#[0-9A-Z]+│/);
+    assert.match(limited.content[0].text, /1#[0-9A-Z]+§first/);
+    assert.doesNotMatch(limited.content[0].text, /[23]#[0-9A-Z]+§/);
     const literal: any = await invoke(
       tool,
       "literal",
@@ -1135,7 +1136,7 @@ test("real rg accepts wildcard-only regexes and preserves limits and literal mod
       undefined,
       undefined,
     );
-    assert.match(literal.content[0].text, /3#[0-9A-Z]+│\.\*/);
+    assert.match(literal.content[0].text, /3#[0-9A-Z]+§\.\*/);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -1169,8 +1170,8 @@ test("tools share physical lines and anchors across text representations", async
         context: 2,
       });
       assert.deepEqual(rows(grep), rows(read));
-      if (before.includes("a\rb")) assert.match(rows(read)[0], /│a␍b$/);
-      const anchor = rows(grep)[1].split("│")[0];
+      if (before.includes("a\rb")) assert.match(rows(read)[0], /§a␍b$/);
+      const anchor = rows(grep)[1].split(ROW_SEPARATOR)[0];
       const edit = await call(makeEditOverride(directory, DEFAULT_CONFIG), {
         path: file,
         steps: [{ action: "replace", anchor, lines: ["new"] }],
@@ -1211,12 +1212,14 @@ test("long-line previews preserve full-line anchors across literal and JavaScrip
       );
       const output = result.content[0].text;
       const row = output.split("\n").find((line: string) => line.startsWith("1#"));
-      assert.ok(row.startsWith(`1#${computeLineHash(1, long, 4)}│[partial, columns `));
+      assert.ok(
+        row.startsWith(`1#${computeLineHash(1, long, 4)}${ROW_SEPARATOR}[partial, columns `),
+      );
       assert.ok(row.includes("NEEDLE"));
       assert.equal(Buffer.from(row).toString("utf8"), row);
       assert.ok(
         output.includes(
-          `3#${computeLineHash(3, context, 4)}│[partial, columns 1-${DEFAULT_OUTPUT_BUDGETS.grepPreviewUnits - 1}]`,
+          `3#${computeLineHash(3, context, 4)}${ROW_SEPARATOR}[partial, columns 1-${DEFAULT_OUTPUT_BUDGETS.grepPreviewUnits - 1}]`,
         ),
       );
       assert.equal(
@@ -1247,7 +1250,7 @@ test("all text tools share logical CRLF matching, anchors, and mutation separato
     assert.ok(observed.content[0].type === "text");
     const rows = observed.content[0].text
       .split("\n")
-      .filter((line: string) => /^\d+#[0-9A-Z]+│/.test(line));
+      .filter((line: string) => /^\d+#[0-9A-Z]+§/.test(line));
     for (const query of [
       { pattern: ["alpha", "beta"], literal: true },
       { pattern: "alpha|beta", literal: false },
@@ -1305,8 +1308,8 @@ test("all text tools share logical CRLF matching, anchors, and mutation separato
             steps: [
               {
                 action: "replace",
-                anchor: rows[1].split("│")[0],
-                end: rows[2].split("│")[0],
+                anchor: rows[1].split(ROW_SEPARATOR)[0],
+                end: rows[2].split(ROW_SEPARATOR)[0],
                 lines: ["A", "B", "C"],
               },
             ],
@@ -1499,7 +1502,7 @@ test("invalid UTF-8 matches use plain previews while valid files retain edit anc
         undefined,
         undefined,
       );
-      assert.match(result.content[0].text, /1│before\n2│needle �\n3│after/);
+      assert.match(result.content[0].text, /1§before\n2§needle �\n3§after/);
       assert.deepEqual(reportOf(result, "grep")?.invalidUtf8, ["invalid.txt"]);
       assert.doesNotMatch(result.content[0].text, /\d+#/);
       assert.equal(reportOf(result, "grep")?.diagnostics, undefined);
@@ -1514,8 +1517,8 @@ test("invalid UTF-8 matches use plain previews while valid files retain edit anc
       undefined,
       undefined,
     );
-    assert.match(mixed.content[0].text, /valid\.txt · 1 match\n1#[A-Z0-9]+│needle/);
-    assert.match(mixed.content[0].text, /invalid\.txt · 1 match\n2│needle �/);
+    assert.match(mixed.content[0].text, /valid\.txt · 1 match\n1#[A-Z0-9]+§needle/);
+    assert.match(mixed.content[0].text, /invalid\.txt · 1 match\n2§needle �/);
     for (const outputMode of ["files", "count"] as const) {
       const result = await invoke(
         grep,
@@ -1581,7 +1584,7 @@ test("grep paths with input shorthand or literal separators still edit the searc
           assert.equal(canonicalPath(directory, returnedPath), file, outputMode);
           if (outputMode === "content") content = text;
         }
-        const anchor = content.match(/(1#[0-9A-Z]+)│needle/)?.[1];
+        const anchor = content.match(/(1#[0-9A-Z]+)§needle/)?.[1];
         assert.ok(anchor);
         await invoke(makeEditOverride(directory, DEFAULT_CONFIG), "edit", {
           path: returnedPath,
@@ -1683,8 +1686,8 @@ test("literal LF and CRLF queries match original valid and invalid UTF-8 files a
         assert.match(result.content[0].text, /(?:^|\n)valid\.txt/);
         assert.match(result.content[0].text, /(?:^|\n)invalid\.txt/);
         if (outputMode === "content") {
-          assert.match(result.content[0].text, /1│alpha\n2│beta/);
-          assert.match(result.content[0].text, /1#[0-9A-Z]+│alpha\n2#[0-9A-Z]+│beta/);
+          assert.match(result.content[0].text, /1§alpha\n2§beta/);
+          assert.match(result.content[0].text, /1#[0-9A-Z]+§alpha\n2#[0-9A-Z]+§beta/);
         } else if (outputMode === "count") {
           assert.equal(grepCounts(result).matches, 4);
           assert.equal(grepCounts(result).files, 2);

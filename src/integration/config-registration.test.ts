@@ -7,6 +7,7 @@ import type { ExtensionAPI, ToolDefinition } from "@earendil-works/pi-coding-age
 import { Type } from "typebox";
 import registerHashline from "../index.ts";
 import { computeLineHash } from "../core/hash.ts";
+import { ROW_SEPARATOR } from "../pi/anchor-format.ts";
 import { callTool } from "../pi/tool-call.testing.ts";
 import { type HashlineEditConfig } from "../pi/config.ts";
 import { DEFAULT_CONFIG } from "../pi/tool-factories.testing.ts";
@@ -182,7 +183,7 @@ test("registered tools retain their configuration when another tool set is regis
             assert.equal(result.isError, undefined);
           } else {
             const anchor = `1#${computeLineHash(1, expected, hashLen)}`;
-            assert.match(result.content[0].text, new RegExp(`^${anchor}(?:│|$)`, "m"));
+            assert.match(result.content[0].text, new RegExp(`^${anchor}(?:§|$)`, "m"));
           }
           assert.equal(await readFile(join(directory, path), "utf8"), `${expected}\n`);
         });
@@ -225,7 +226,7 @@ test("registered tools retain their configuration when another tool set is regis
               .slice(0, read.defaultLimit)
               .map(
                 (content, index) =>
-                  `${index + 1}#${computeLineHash(index + 1, content, hashLen)}│${content}`,
+                  `${index + 1}#${computeLineHash(index + 1, content, hashLen)}${ROW_SEPARATOR}${content}`,
               ),
           );
           assert.equal(reportOf(result, "read")?.nextOffset, read.defaultLimit + 1);
@@ -240,7 +241,9 @@ test("registered tools retain their configuration when another tool set is regis
             assert.doesNotMatch(bounded.content[0].text, /^\d+#/m);
           } else {
             assert.ok(
-              bounded.content[0].text.includes(`1#${computeLineHash(1, wide, hashLen)}│${wide}`),
+              bounded.content[0].text.includes(
+                `1#${computeLineHash(1, wide, hashLen)}${ROW_SEPARATOR}${wide}`,
+              ),
             );
             assert.equal(reportOf(bounded, "read")?.outputLimit, undefined);
             assert.equal(reportOf(bounded, "read")?.nextOffset, undefined);
@@ -274,7 +277,7 @@ test("registered tools retain their configuration when another tool set is regis
             result.content[0].text.split("\n").filter((line: string) => /^\d+#/.test(line)),
             expectedGrepLines.map(
               (line) =>
-                `${line}#${computeLineHash(line, lines[line - 1], hashLen)}│${lines[line - 1]}`,
+                `${line}#${computeLineHash(line, lines[line - 1], hashLen)}${ROW_SEPARATOR}${lines[line - 1]}`,
             ),
           );
           assert.equal(reportOf(result, "grep")?.matchLimit, grep.defaultLimit);

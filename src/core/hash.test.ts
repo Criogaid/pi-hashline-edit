@@ -19,6 +19,10 @@ test("computeLineHash is stable and uses the configured base32 length", () => {
   }
 });
 
+test("Unicode source → produces the published base32 checksum", () => {
+  assert.equal(computeLineHash(1, "é🙂", 4), "R2BJ");
+});
+
 test("different line number → different hash (even for identical content)", () => {
   assert.notEqual(computeLineHash(2, "", 4), computeLineHash(5, "", 4));
   assert.notEqual(computeLineHash(1, "}", 4), computeLineHash(2, "}", 4));

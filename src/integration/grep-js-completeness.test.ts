@@ -66,10 +66,10 @@ test("JS grep: physical rows, context, and limits agree across output modes", as
     const body = result.content[0];
     assert.ok(body.type === "text");
     if (outputMode === "content") {
-      assert.match(body.text, /1#[0-9A-Z]+│head/);
-      assert.match(body.text, /2#[0-9A-Z]+│😀/);
-      assert.match(body.text, /3#[0-9A-Z]+│ab/);
-      assert.doesNotMatch(body.text, /│tail/);
+      assert.match(body.text, /1#[0-9A-Z]+§head/);
+      assert.match(body.text, /2#[0-9A-Z]+§😀/);
+      assert.match(body.text, /3#[0-9A-Z]+§ab/);
+      assert.doesNotMatch(body.text, /§tail/);
     } else if (outputMode === "count") assert.match(body.text, /input\.txt: 1/);
     else assert.match(body.text, /input\.txt/);
   }
@@ -87,7 +87,7 @@ test("JS grep: malformed UTF-8 matches the preview text without editable anchors
   assert.equal(reportOf(result, "grep")?.invalidUtf8?.length, 1);
   const body = result.content[0];
   assert.ok(body.type === "text");
-  assert.match(body.text, /1│a�b/);
+  assert.match(body.text, /1§a�b/);
   assert.doesNotMatch(body.text, /\d+#[0-9A-Z]+/);
 });
 

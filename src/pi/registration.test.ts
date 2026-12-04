@@ -92,13 +92,14 @@ test("registered tools with or without Fusion → expose prompt rules and conver
           assert.deepEqual(tool.constrainedSampling, STRICT_SAMPLING);
           const strict = makeStrictJsonSchema(tool.parameters);
           if (tool.name === "read") {
+            assert.match(tool.description, /LINE#HASH§content anchors/);
             assert.partialDeepStrictEqual(tool.parameters, {
               required: ["path"],
               properties: {
                 anchors: {
                   type: "boolean",
                   description:
-                    "false returns the lines as they are in the file, with no header or LINE#HASH│ prefixes, for text you will read or parse but not edit; about a third fewer tokens (default true).",
+                    "false returns the lines as they are in the file, with no header or LINE#HASH§ prefixes, for text you will read or parse but not edit; about a third fewer tokens (default true).",
                 },
               },
             });
@@ -563,7 +564,7 @@ const call = (tool: any, params: any) => callTool(tool, params, { toolCallId: "0
 
 /** Extract a `LINE#HASH` anchor from a read/edit result text block. */
 function anchorLine(block: string, line: number) {
-  const m = new RegExp(`^${line}#([0-9A-Z]+)(?:│|$)`, "m").exec(block);
+  const m = new RegExp(`^${line}#([0-9A-Z]+)(?:§|$)`, "m").exec(block);
   if (!m) throw new Error(`line ${line} anchor not found in block`);
   return `${line}#${m[1]}`;
 }
@@ -648,10 +649,10 @@ test("configured read defaults bound omitted limits and returned bytes", async (
     const paged = await call(read, { path: "short.txt" });
     assert.equal(reportOf(paged, "read")?.nextOffset, 3);
     assert.match(reportOf(paged, "read")?.next ?? "", /offset.*nextOffset/);
-    assert.match(paged.content[0].text, /^2#[0-9A-Z]+│b$/m);
+    assert.match(paged.content[0].text, /^2#[0-9A-Z]+§b$/m);
     assert.doesNotMatch(paged.content[0].text, /^3#/m);
     const explicit = await call(read, { path: "short.txt", limit: 3 });
-    assert.match(explicit.content[0].text, /^3#[0-9A-Z]+│c$/m);
+    assert.match(explicit.content[0].text, /^3#[0-9A-Z]+§c$/m);
     await writeFile(join(dir, "wide.txt"), `${"x".repeat(2048)}\n`);
     const wide = await call(read, { path: "wide.txt" });
     assert.equal(reportOf(wide, "read")?.lineTooLong, formatByteSize(1024));

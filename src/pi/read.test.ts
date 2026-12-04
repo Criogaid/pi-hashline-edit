@@ -16,7 +16,7 @@ import { DEFAULT_CONFIG } from "./tool-factories.testing.ts";
 import { formatByteSize, outputBudgetsFor } from "./budgets.ts";
 import { DEFAULT_OUTPUT_BUDGETS } from "./tool-factories.testing.ts";
 import { reportOf } from "./report.ts";
-import { createAnchorFormatter } from "./anchor-format.ts";
+import { createAnchorFormatter, ROW_SEPARATOR } from "./anchor-format.ts";
 
 const DEFAULT_READ_MAX_BYTES = DEFAULT_OUTPUT_BUDGETS.readBytes;
 
@@ -38,7 +38,8 @@ initTheme();
 
 test("read anchors omitted, true, or null → preserves anchored text output", async () => {
   await withDir(async (dir) => {
-    await writeFile(join(dir, "f.txt"), "line1\nline2\n");
+    const body = "12#GF§literal│|";
+    await writeFile(join(dir, "f.txt"), `line1\n${body}\n`);
     const tool = makeReadOverride(dir, DEFAULT_CONFIG);
     const formatter = createAnchorFormatter(DEFAULT_CONFIG.hashLen);
     for (const options of [{}, { anchors: true }, { anchors: null }]) {
@@ -47,7 +48,11 @@ test("read anchors omitted, true, or null → preserves anchored text output", a
       assert.equal(result.content[0].type, "text");
       assert.equal(
         result.content[0].text,
-        ["f.txt · 2 lines", formatter.row(1, "line1"), formatter.row(2, "line2")].join("\n"),
+        [
+          "f.txt · 2 lines",
+          formatter.row(1, "line1"),
+          `2#${computeLineHash(2, body, DEFAULT_CONFIG.hashLen)}§${body}`,
+        ].join("\n"),
       );
     }
   });
@@ -324,7 +329,7 @@ test("file URLs escape special filenames → text and delegated reads open the e
         } else {
           const text = result.content.find((block) => block.type === "text")?.text;
           assert.ok(text);
-          assert.ok(text.includes(native ? "first\0" : "│first"));
+          assert.ok(text.includes(native ? "first\0" : "§first"));
           assert.ok(text.includes("second"));
           if (!native) {
             const header = text.split("\n")[0];
@@ -358,7 +363,7 @@ test("hash length stays 4 even for runs of identical lines (no explosion)", asyn
     await writeFile(f, "\n\n\n\ncode\n");
     const r: any = await call(makeReadOverride(dir, DEFAULT_CONFIG), { path: "f.txt" });
     const text: string = r.content[0].text;
-    const rows = [...text.matchAll(/^(\d+)#([0-9A-Z]+)│(.*)$/gm)];
+    const rows = [...text.matchAll(/^(\d+)#([0-9A-Z]+)§(.*)$/gm)];
     assert.deepEqual(
       rows.map((row) => [Number(row[1]), row[3]]),
       [
@@ -373,24 +378,32 @@ test("hash length stays 4 even for runs of identical lines (no explosion)", asyn
   });
 });
 
-test("read byte truncation counts UTF-8 and separators without cutting anchors", async () =>
+test("read byte budget → accepts complete UTF-8 rows at the limit and paginates one byte over", async () =>
   withDir(async (dir) => {
     const maxBytes = DEFAULT_READ_MAX_BYTES;
     const hashLen = DEFAULT_CONFIG.hashLen;
-    const prefixBytes = Buffer.byteLength(`1#${"X".repeat(hashLen)}│`);
+    const prefixBytes = Buffer.byteLength(`1#${"X".repeat(hashLen)}${ROW_SEPARATOR}`);
     const first = "界".repeat(Math.floor(maxBytes / (2 * Buffer.byteLength("界"))));
-    const second = "x".repeat(maxBytes - Buffer.byteLength(first) - 2 * prefixBytes);
-    await writeFile(join(dir, "large.txt"), `${first}\n${second}\n`);
-    const result = await call(makeReadOverride(dir, DEFAULT_CONFIG), { path: "large.txt" });
-    assert.equal(reportOf(result, "read")?.outputLimit, formatByteSize(maxBytes));
-    assert.ok(result.content[0].text.includes(`1#${computeLineHash(1, first, hashLen)}│${first}`));
-    assert.doesNotMatch(result.content[0].text, /\n2#/);
-    const next = await call(makeReadOverride(dir, DEFAULT_CONFIG), {
-      path: "large.txt",
-      offset: 2,
-      limit: 1,
-    });
-    assert.ok(next.content[0].text.includes(`2#${computeLineHash(2, second, hashLen)}│${second}`));
+    const firstRow = `1#${computeLineHash(1, first, hashLen)}${ROW_SEPARATOR}${first}`;
+    const remainingBytes = maxBytes - Buffer.byteLength(firstRow + "\n") - prefixBytes;
+    const read = makeReadOverride(dir, DEFAULT_CONFIG);
+    const path = "large.txt";
+    for (const extraByte of [0, 1]) {
+      const second = "x".repeat(remainingBytes + extraByte);
+      const secondRow = `2#${computeLineHash(2, second, hashLen)}${ROW_SEPARATOR}${second}`;
+      await writeFile(join(dir, path), `${first}\n${second}\n`);
+      const result = await call(read, { path });
+      const rows = result.content[0].text.split("\n").slice(1);
+      assert.deepEqual(rows, extraByte ? [firstRow] : [firstRow, secondRow]);
+      assert.equal(
+        reportOf(result, "read")?.outputLimit,
+        extraByte ? formatByteSize(maxBytes) : undefined,
+      );
+      if (extraByte) {
+        const resumed = await call(read, { path, offset: 2 });
+        assert.deepEqual(resumed.content[0].text.split("\n").slice(1), [secondRow]);
+      }
+    }
   }));
 
 test("read reports an oversized first row without suggesting an ineffective retry", async () =>
@@ -414,7 +427,7 @@ test("read preserves empty files and explicit limits above the native default", 
       path: "many.txt",
       limit: 2001,
     });
-    assert.match(many.content[0].text, /\n2001#[0-9A-Z]+│x/);
+    assert.match(many.content[0].text, /\n2001#[0-9A-Z]+§x/);
     assert.equal(reportOf(many, "read")?.nextOffset, undefined);
   }));
 
@@ -433,8 +446,8 @@ test("read window end chosen by caller or default → only the default offers op
       });
       const end = limit ?? defaultLimit;
       assert.match(result.content[0].text, new RegExp(`large\\.txt · ${totalLines} lines`));
-      assert.match(result.content[0].text, new RegExp(`\\n${end}#[0-9A-Z]+│line${end}`));
-      assert.doesNotMatch(result.content[0].text, new RegExp(`\\n${end + 1}#[0-9A-Z]+│`));
+      assert.match(result.content[0].text, new RegExp(`\\n${end}#[0-9A-Z]+§line${end}`));
+      assert.doesNotMatch(result.content[0].text, new RegExp(`\\n${end + 1}#[0-9A-Z]+§`));
       const nextOffset = end + 1;
       const report = reportOf(result, "read");
       assert.ok(report);
@@ -466,8 +479,8 @@ test("read pagination supports offset windows and stops suggesting continuation 
       path: "pages.txt",
       offset: nextOffset,
     });
-    assert.match(next.content[0].text, new RegExp(`\\n${end + 1}#[0-9A-Z]+│line${end + 1}`));
-    assert.match(next.content[0].text, new RegExp(`\\n${totalLines}#[0-9A-Z]+│line${totalLines}`));
+    assert.match(next.content[0].text, new RegExp(`\\n${end + 1}#[0-9A-Z]+§line${end + 1}`));
+    assert.match(next.content[0].text, new RegExp(`\\n${totalLines}#[0-9A-Z]+§line${totalLines}`));
     assert.equal(reportOf(next, "read")?.nextOffset, undefined);
     assert.equal(reportOf(next, "read")?.next, undefined);
     for (const offset of [totalLines - DEFAULT_CONFIG.read.defaultLimit + 1, totalLines + 1]) {
@@ -534,9 +547,9 @@ test("read byte truncation retains its budget and a continuation after complete 
     const report = reportOf(result, "read");
     assert.equal(report?.nextOffset, 3);
     assert.equal(report.outputLimit, formatByteSize(DEFAULT_READ_MAX_BYTES));
-    assert.match(result.content[0].text, /^2#[0-9A-Z]+│x+$/m);
+    assert.match(result.content[0].text, /^2#[0-9A-Z]+§x+$/m);
     const resumed = await call(tool, { path: "large.txt", offset: report.nextOffset, limit: 1 });
-    assert.match(resumed.content[0].text, /^3#[0-9A-Z]+│x+y$/m);
+    assert.match(resumed.content[0].text, /^3#[0-9A-Z]+§x+y$/m);
     assert.equal(reportOf(resumed, "read")?.nextOffset, undefined);
     assert.match(reportOf(result, "read")?.next ?? "", /offset.*nextOffset/);
     assert.doesNotMatch(result.content[0].text, /showing lines|to continue/);
@@ -548,15 +561,15 @@ test("read bounds oversized selected lines while reporting limits and preserving
     await writeFile(join(dir, "long.txt"), `first\r\n${long}\r\nlast`);
     const read = makeReadOverride(dir, DEFAULT_CONFIG);
     const result = await call(read, { path: "long.txt" });
-    assert.match(result.content[0].text, /1#[0-9A-Z]+│first/);
-    assert.doesNotMatch(result.content[0].text, /2#[0-9A-Z]+│/);
+    assert.match(result.content[0].text, /1#[0-9A-Z]+§first/);
+    assert.doesNotMatch(result.content[0].text, /2#[0-9A-Z]+§/);
     assert.equal(reportOf(result, "read")?.lineTooLong, undefined);
     assert.equal(reportOf(result, "read")?.outputLimit, formatByteSize(DEFAULT_READ_MAX_BYTES));
     const oversized = await call(read, { path: "long.txt", offset: 2, limit: 1 });
     assert.equal(reportOf(oversized, "read")?.lineTooLong, formatByteSize(DEFAULT_READ_MAX_BYTES));
     assert.doesNotMatch(oversized.content[0].text, /^\d+#/m);
     const last = await call(read, { path: "long.txt", offset: 3, limit: 1 });
-    assert.match(last.content[0].text, /3#[0-9A-Z]+│last/);
+    assert.match(last.content[0].text, /3#[0-9A-Z]+§last/);
     assert.match(last.content[0].text, /no trailing newline/);
   }));
 
@@ -572,7 +585,7 @@ test("read budgets visible standalone CR characters using rendered UTF-8 bytes",
 test("read renders native content without interpreting anchor-like prefixes", async () =>
   withDir(async (dir) => {
     const tool = makeReadOverride(dir, DEFAULT_CONFIG);
-    for (const content of ["12#abc│ordinary content", "12#ABCD│ordinary content"]) {
+    for (const content of ["12#abc§│|ordinary content", "12#ABCD§│|ordinary content"]) {
       for (const suffix of ["\n", "\n\0tail"]) {
         await writeFile(join(dir, "prefix.txt"), content + suffix);
         const result = await call(tool, { path: "prefix.txt" });
@@ -590,6 +603,38 @@ test("read renders native content without interpreting anchor-like prefixes", as
     }
   }));
 
+test("recorded read row with the legacy separator → the expanded card preserves the body", () => {
+  const cwd = process.cwd();
+  const { renderResult } = makeReadOverride(cwd, DEFAULT_CONFIG);
+  assert.ok(renderResult);
+  const result = {
+    content: [{ type: "text" as const, text: "old.txt · 12 lines (from line 12)\n12#GF│text §│|" }],
+    details: undefined,
+  };
+  const rendered = renderResult(result, { expanded: true, isPartial: false }, stubTheme, {
+    args: { path: "old.txt" },
+    toolCallId: "replayed-read",
+    cwd,
+    state: {},
+    invalidate() {},
+    lastComponent: undefined,
+    executionStarted: true,
+    durationMs: undefined,
+    outputPad: 1,
+    keyText: () => "",
+    keyHint: (_key, description) => description,
+    argsComplete: true,
+    expanded: true,
+    isPartial: false,
+    showImages: false,
+    isError: false,
+  }).render(120);
+  assert.deepEqual(
+    rendered.map((line) => line.trimEnd()),
+    ["old.txt · 12 lines (from line 12)", "   12: text §│|"],
+  );
+});
+
 test("read accepts safe offsets and limits whose sum exceeds the safe integer range", async () =>
   withDir(async (dir) => {
     await writeFile(join(dir, "range.txt"), "first\nsecond\nthird\n");
@@ -601,9 +646,9 @@ test("read accepts safe offsets and limits whose sum exceeds the safe integer ra
         limit: Number.MAX_SAFE_INTEGER,
       });
       assert.equal(reportOf(result, "read")?.nextOffset, undefined);
-      assert.doesNotMatch(result.content[0].text, /to continue|│first/);
-      if (offset <= 3) assert.match(result.content[0].text, /│third/);
-      else assert.doesNotMatch(result.content[0].text, /│/);
+      assert.doesNotMatch(result.content[0].text, /to continue|§first/);
+      if (offset <= 3) assert.match(result.content[0].text, /§third/);
+      else assert.doesNotMatch(result.content[0].text, /§/);
     }
   }));
 
@@ -665,7 +710,7 @@ test("raw read rendering with an offset → numbers every source line from the h
     const tool = makeReadOverride(dir, DEFAULT_CONFIG);
     const render = tool.renderResult;
     assert.ok(render);
-    const lines = ["12#ABCD│literal", "", "before\u2028middle\u2029after", "last"];
+    const lines = ["12#ABCD§│|literal", "", "before\u2028middle\u2029after", "last"];
     await writeFile(join(dir, "raw.txt"), lines.join("\n"));
     for (const offset of [1, 2]) {
       const args = { path: "raw.txt", anchors: false, offset };

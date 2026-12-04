@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { computeLineHash } from "../core/hash.ts";
+import { ROW_SEPARATOR } from "../pi/anchor-format.ts";
 const { DEFAULT_CONFIG, makeGrepOverride } = await import("../pi/tool-factories.testing.ts");
 const { parseFileHeader } = await import("../pi/grep-output.ts");
 
@@ -39,7 +40,7 @@ test("repeated real-rg query with increasing limits → stable traversal order a
     const expected = expectedNames.flatMap((name) =>
       [1, 2].map((line) => {
         const source = sourceLine(name, line);
-        return `${name}\n${line}#${computeLineHash(line, source, DEFAULT_CONFIG.hashLen)}│${source}`;
+        return `${name}\n${line}#${computeLineHash(line, source, DEFAULT_CONFIG.hashLen)}${ROW_SEPARATOR}${source}`;
       }),
     );
     for (const multiline of [false, true]) {
@@ -66,7 +67,7 @@ test("repeated real-rg query with increasing limits → stable traversal order a
           for (const line of body.text.split("\n")) {
             const header = parseFileHeader(line);
             if (header) path = header.path;
-            else if (/^\d+#[0-9A-Z]+│/.test(line)) rows.push(`${path}\n${line}`);
+            else if (/^\d+#[0-9A-Z]+§/.test(line)) rows.push(`${path}\n${line}`);
           }
           assert.deepEqual(rows, expected.slice(0, limit));
           assert.deepEqual(rows.slice(0, previous.length), previous);

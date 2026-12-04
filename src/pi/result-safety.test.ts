@@ -97,7 +97,7 @@ test("edit and replace commands change or remove the file → withhold anchors a
           ctx: { ...context, executeTool },
         },
       );
-      assert.doesNotMatch(text(result), /Updated anchors|\d+#[0-9A-Z]+│/);
+      assert.doesNotMatch(text(result), /Updated anchors|\d+#[0-9A-Z]+§/);
       const report = reportOf(result, toolName);
       assert.equal(report?.freshness, state);
       assert.equal(report?.publication, "PUBLISHED");
@@ -108,7 +108,7 @@ test("edit and replace commands change or remove the file → withhold anchors a
       assert.equal(result.content.length, 2);
       assert.ok(updates.length > 0);
       for (const update of updates)
-        assert.doesNotMatch(text(update), /Updated anchors|\d+#[0-9A-Z]+│/);
+        assert.doesNotMatch(text(update), /Updated anchors|\d+#[0-9A-Z]+§/);
       if (state === "changed") assert.equal(await readFile(path, "utf8"), "command output\n");
       else if (state === "missing") await assert.rejects(stat(path), { code: "ENOENT" });
       else assert.equal((await stat(path)).isDirectory(), true);
@@ -405,7 +405,7 @@ test("all mutation tools succeed without rewriting on no-op, with and without Fu
         assert.ok(result.details);
         assert.equal(Reflect.get(result.details, "diff"), tool.name === "write" ? undefined : "");
         assert.equal(reportOf(result, tool.name)?.freshness, undefined);
-        assert.doesNotMatch(text(result), /Updated anchors|\d+#[0-9A-Z]+│/);
+        assert.doesNotMatch(text(result), /Updated anchors|\d+#[0-9A-Z]+§/);
         assert.equal(commands, mode === "command" ? 1 : 0);
         assert.equal(
           reportOf(result, tool.name)?.then_run?.status,

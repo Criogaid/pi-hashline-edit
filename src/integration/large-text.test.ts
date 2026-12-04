@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { makeReadOverride } from "../pi/tool-factories.testing.ts";
 import { makeGrepOverride } from "../pi/tool-factories.testing.ts";
 import { computeLineHash } from "../core/hash.ts";
+import { ROW_SEPARATOR } from "../pi/anchor-format.ts";
 import { callTool } from "../pi/tool-call.testing.ts";
 import { DEFAULT_CONFIG } from "../pi/tool-factories.testing.ts";
 
@@ -30,11 +31,23 @@ test("read and line-based grep retain anchors on LF and CRLF files over 100 MiB"
       }
       const first: any = await call(read, { path, limit: 1 });
       assert.match(first.content[0].text, /103426 lines/);
-      assert.ok(first.content[0].text.includes(`1#${computeLineHash(1, "needle", 4)}│needle`));
+      assert.ok(
+        first.content[0].text.includes(
+          `1#${computeLineHash(1, "needle", 4)}${ROW_SEPARATOR}needle`,
+        ),
+      );
       const last: any = await call(read, { path, offset: 103426, limit: 1 });
-      assert.ok(last.content[0].text.includes(`103426#${computeLineHash(103426, "tail", 4)}│tail`));
+      assert.ok(
+        last.content[0].text.includes(
+          `103426#${computeLineHash(103426, "tail", 4)}${ROW_SEPARATOR}tail`,
+        ),
+      );
       const result: any = await call(grep, { path, pattern: "needle", literal: true });
-      assert.ok(result.content[0].text.includes(`1#${computeLineHash(1, "needle", 4)}│needle`));
+      assert.ok(
+        result.content[0].text.includes(
+          `1#${computeLineHash(1, "needle", 4)}${ROW_SEPARATOR}needle`,
+        ),
+      );
       assert.doesNotMatch(result.content[0].text, /Search incomplete/);
       const tail: Awaited<ReturnType<typeof grep.execute>> = await callTool(grep, {
         path,
@@ -44,7 +57,9 @@ test("read and line-based grep retain anchors on LF and CRLF files over 100 MiB"
       assert.equal(tail.isError, undefined);
       const body = tail.content[0];
       assert.ok(body.type === "text");
-      assert.ok(body.text.includes(`103426#${computeLineHash(103426, "tail", 4)}│tail`));
+      assert.ok(
+        body.text.includes(`103426#${computeLineHash(103426, "tail", 4)}${ROW_SEPARATOR}tail`),
+      );
     }
   } finally {
     await rm(directory, { recursive: true, force: true });
@@ -62,8 +77,12 @@ test("CRLF snapshots normalize terminators split across read chunks and preserve
       pattern: ["needle", "standalone\r"],
       literal: true,
     });
-    assert.ok(result.content[0].text.includes(`2#${computeLineHash(2, "needle", 4)}│needle`));
-    assert.ok(result.content[0].text.includes(`3#${computeLineHash(3, "standalone\r", 4)}│`));
+    assert.ok(
+      result.content[0].text.includes(`2#${computeLineHash(2, "needle", 4)}${ROW_SEPARATOR}needle`),
+    );
+    assert.ok(
+      result.content[0].text.includes(`3#${computeLineHash(3, "standalone\r", 4)}${ROW_SEPARATOR}`),
+    );
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

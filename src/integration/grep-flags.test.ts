@@ -56,7 +56,7 @@ test("grep case options → preserve native matching through the real search pip
       assert.equal(grepCounts(result).matches, scenario.lines.length);
       const body = result.content[0];
       assert.ok(body.type === "text");
-      const lines = [...body.text.matchAll(/^(\d+)#[0-9A-Z]+│/gm)].map((match) => Number(match[1]));
+      const lines = [...body.text.matchAll(/^(\d+)#[0-9A-Z]+§/gm)].map((match) => Number(match[1]));
       assert.deepEqual(lines, scenario.lines);
     });
   }

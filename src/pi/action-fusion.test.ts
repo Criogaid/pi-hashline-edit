@@ -396,7 +396,7 @@ test("target changes after publication → skips then_run and reports freshness 
       const report = reportOf(result, "edit");
       assert.equal(disturbed, true);
       assert.equal(commands, 0);
-      assert.doesNotMatch(JSON.stringify(result.content), /Updated anchors|\d+#[0-9A-Z]+│/);
+      assert.doesNotMatch(JSON.stringify(result.content), /Updated anchors|\d+#[0-9A-Z]+§/);
       assert.equal(result.isError, undefined);
       assert.equal(report?.publication, "PUBLISHED");
       assert.equal(report?.freshness, state);

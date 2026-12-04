@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { Worker } from "node:worker_threads";
 import { computeLineHash } from "../core/hash.ts";
+import { ROW_SEPARATOR } from "./anchor-format.ts";
 import { searchText, type SearchInput } from "../core/search.ts";
 import { loadConfig } from "./config.ts";
 const DEFAULT_CONFIG = loadConfig(os.tmpdir());
@@ -118,7 +119,7 @@ test("out-of-order file completions → listing order fixes rows, warnings, and 
                 `${name} · ${lines.length} match${lines.length === 1 ? "" : "es"}`,
                 ...lines.map(
                   (line, index) =>
-                    `${index + 1}#${computeLineHash(index + 1, line, DEFAULT_CONFIG.hashLen)}│${line}`,
+                    `${index + 1}#${computeLineHash(index + 1, line, DEFAULT_CONFIG.hashLen)}${ROW_SEPARATOR}${line}`,
                 ),
               ].join("\n");
             })
@@ -292,7 +293,7 @@ test("file-associated failure → listing position decides failure or cutoff, wh
                 assert.equal(report?.matchLimit, 1);
                 assert.equal(report?.diagnostics, undefined);
                 assert.equal(result.content[0].type, "text");
-                assert.match(result.content[0].text, /1#[0-9A-Z]+│needle a\.txt/);
+                assert.match(result.content[0].text, /1#[0-9A-Z]+§needle a\.txt/);
               } else {
                 assert.equal(result.isError, true);
                 assert.equal(

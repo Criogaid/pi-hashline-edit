@@ -7,7 +7,7 @@ import type { AnchorFailure, Edit } from "../core/types.ts";
 import { formatByteSize, outputBudgetsFor } from "./budgets.ts";
 import { DEFAULT_OUTPUT_BUDGETS } from "./tool-factories.testing.ts";
 import { DEFAULT_CONFIG } from "./tool-factories.testing.ts";
-import { createAnchorFormatter } from "./anchor-format.ts";
+import { createAnchorFormatter, ROW_SEPARATOR } from "./anchor-format.ts";
 import { describeEditFailure } from "./failure-context.ts";
 import { describeMutationFailure } from "./mutation-result.ts";
 import { renderReport } from "./report.ts";
@@ -76,7 +76,8 @@ test("ambiguous CRLF and BOM context → merges sorted windows with copyable anc
   assert.deepEqual(
     rows(result),
     lines.map(
-      (content, index) => `${index + 1}#${computeLineHash(index + 1, content, 6)}│${content}`,
+      (content, index) =>
+        `${index + 1}#${computeLineHash(index + 1, content, 6)}${ROW_SEPARATOR}${content}`,
     ),
   );
   assert.doesNotMatch(rows(result).join("\n"), /\r/);
@@ -113,12 +114,12 @@ test("more than eight ambiguous candidates → context uses the same candidate p
     ambiguous(lines, [4, 14, 24, 34, 44, 54, 64, 74, 84]),
   ]);
   assert.equal(rows(result).length, 56);
-  assert.ok(rows(result).some((row) => /^77#[0-9A-Z]+│line-77$/.test(row)));
+  assert.ok(rows(result).some((row) => /^77#[0-9A-Z]+§line-77$/.test(row)));
   assert.ok(rows(result).every((row) => !/^8[1-7]#/.test(row)));
 });
 
 test("neighborhood exceeds byte budget → whole rows and explicit omission counts", () => {
-  const empty = [{ lines: "1-1", rows: ["1#XXXX│"] }];
+  const empty = [{ lines: "1-1", rows: [`1#XXXX${ROW_SEPARATOR}`] }];
   const exact = "x".repeat(
     DEFAULT_OUTPUT_BUDGETS.blockBytes - Buffer.byteLength(JSON.stringify(empty)),
   );
@@ -143,7 +144,7 @@ test("neighborhood exceeds byte budget → whole rows and explicit omission coun
       rows(result),
       shown.map(
         (position) =>
-          `${position}#${computeLineHash(position, lines[position - 1], 4)}│${lines[position - 1]}`,
+          `${position}#${computeLineHash(position, lines[position - 1], 4)}${ROW_SEPARATOR}${lines[position - 1]}`,
       ),
     );
     assert.equal(result.omittedNeighborhoodRows, omitted);
@@ -157,7 +158,7 @@ test("neighborhood exceeds byte budget → whole rows and explicit omission coun
 test("candidate complete row at its byte limit → kept exactly or omitted whole", () => {
   for (const extra of [0, 1]) {
     const candidate = "x".repeat(
-      DEFAULT_OUTPUT_BUDGETS.fieldBytes - Buffer.byteLength("2#XXXXXX│") + extra,
+      DEFAULT_OUTPUT_BUDGETS.fieldBytes - Buffer.byteLength(`2#XXXXXX${ROW_SEPARATOR}`) + extra,
     );
     const lines = ["prefix", candidate, "tail", "other"];
     const result = neighborhoods(lines.join("\n"), [ambiguous(lines, [2, 4], 6)], 6);
@@ -304,7 +305,7 @@ test("multiple unresolved anchors and candidate context → one recovery survive
     if (fixture.radius === 0) {
       assert.ok(
         report.failures?.every(
-          (entry) => "observed" in entry && /1#[0-9A-Z]+│current/.test(entry.observed),
+          (entry) => "observed" in entry && /1#[0-9A-Z]+§current/.test(entry.observed),
         ),
       );
       assert.ok(report.failures && report.failures.length > 0);

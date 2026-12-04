@@ -27,7 +27,7 @@ import { generateMutationDetails } from "./mutation-result.ts";
 import { createActionFusionScheduler } from "./action-fusion.ts";
 import { DEFAULT_CONFIG } from "./tool-factories.testing.ts";
 import { toDisplayLines } from "./grep-render.ts";
-import { createAnchorFormatter } from "./anchor-format.ts";
+import { createAnchorFormatter, ROW_SEPARATOR } from "./anchor-format.ts";
 import { CONTEXT_GAP, parseFileHeader } from "./grep-output.ts";
 import { makeReadOverride } from "./tool-factories.testing.ts";
 import { callTool } from "./tool-call.testing.ts";
@@ -519,7 +519,7 @@ test("150,000 rows in one grep group → renders every row with shared indentati
     header,
     ...Array.from(
       { length: rowCount },
-      (_, index) => `${index + 1}#ABCD│${index === 0 ? "    " : "  "}hit`,
+      (_, index) => `${index + 1}#ABCD${ROW_SEPARATOR}${index === 0 ? "    " : "  "}hit`,
     ),
   ].join("\n");
   const lines = toDisplayLines(raw, theme).map(stripVTControlCharacters);
@@ -544,16 +544,16 @@ test("grep content groups with row-like filenames → headers do not affect row 
   initTheme("dark");
   const raw = [
     "notes.txt · 1 match",
-    "9#ABCD│  topic · 1 match",
+    "9#ABCD§  topic · 1 match",
     "",
-    "1234567890#ABCD│name · 1 match",
-    "2#ABCD│  hit",
+    "1234567890#ABCD§name · 1 match",
+    "2#ABCD§  hit",
   ].join("\n");
   assert.deepEqual(toDisplayLines(raw, theme).map(stripVTControlCharacters), [
     "notes.txt · 1 match",
     "   9: › topic · 1 match",
     "",
-    "1234567890#ABCD│name · 1 match",
+    "1234567890#ABCD§name · 1 match",
     "   2: › hit",
   ]);
 });
@@ -561,7 +561,7 @@ test("grep content groups with row-like filenames → headers do not affect row 
 test("grep files mode with header-like and anchor-like names → preserves complete paths", () => {
   initTheme("dark");
   const tool = makeGrepOverride(process.cwd(), DEFAULT_CONFIG);
-  const paths = ["a · 1 match", "1#ABCD│name"];
+  const paths = ["a · 1 match", "1#ABCD§name"];
   const rendered = tool.renderResult(
     { content: [{ type: "text", text: paths.join("\n") }], details: undefined },
     { isPartial: false, expanded: true },
@@ -593,12 +593,12 @@ test("grep renders anchored and plain groups with shared width and folded indent
   initTheme("dark");
   const raw = [
     "valid.ts · 2 matches",
-    "9#ABCD│  alpha",
-    "10#ABCD│    beta",
+    "9#ABCD§  alpha",
+    "10#ABCD§    beta",
     "",
     "invalid.txt · 2 matches",
-    "100│\tbad �",
-    "7│\t\tother",
+    "100§\tbad �",
+    "7§\t\tother",
   ].join("\n");
   assert.deepEqual(toDisplayLines(raw, theme), [
     theme.fg("success", "valid.ts") + theme.fg("dim", " · 2 matches"),
@@ -611,14 +611,24 @@ test("grep renders anchored and plain groups with shared width and folded indent
   ]);
 });
 
-test("grep renders plain and anchored rows in one group without exposing hashes", () => {
+test("current and recorded grep rows → the card preserves content in anchored and plain rows", () => {
   initTheme("dark");
-  const raw = "mixed.txt · 2 matches\n1#ABCD│alpha\n12│  7#ABCD│literal content";
-  assert.deepEqual(toDisplayLines(raw, theme), [
-    theme.fg("success", "mixed.txt") + theme.fg("dim", " · 2 matches"),
-    theme.fg("dim", "    1: ") + theme.fg("toolOutput", "alpha"),
-    theme.fg("dim", "   12: ") + theme.fg("toolOutput", "  7#ABCD│literal content"),
-  ]);
+  for (const separator of [ROW_SEPARATOR, "│"]) {
+    const raw = [
+      "valid.txt · 1 match",
+      `12#GF${separator}text §│|`,
+      "",
+      "invalid.txt · 1 match",
+      `12${separator}text |│§`,
+    ].join("\n");
+    assert.deepEqual(toDisplayLines(raw, theme), [
+      theme.fg("success", "valid.txt") + theme.fg("dim", " · 1 match"),
+      theme.fg("dim", "   12: ") + theme.fg("toolOutput", "text §│|"),
+      theme.fg("toolOutput", ""),
+      theme.fg("success", "invalid.txt") + theme.fg("dim", " · 1 match"),
+      theme.fg("dim", "   12: ") + theme.fg("toolOutput", "text |│§"),
+    ]);
+  }
 });
 
 test("terminal controls in grep output → display as literal escapes", async (t) => {
@@ -649,7 +659,7 @@ test("terminal controls in grep output → display as literal escapes", async (t
 
 test("grep gap row between two groups of one file → TUI keeps it between their aligned rows", () => {
   initTheme("dark");
-  const raw = ["a.txt · 2 matches", "1#ABCD│alpha", CONTEXT_GAP, "12#ABCD│beta"].join("\n");
+  const raw = ["a.txt · 2 matches", "1#ABCD§alpha", CONTEXT_GAP, "12#ABCD§beta"].join("\n");
   assert.deepEqual(toDisplayLines(raw, theme).map(stripVTControlCharacters), [
     "a.txt · 2 matches",
     "    1: alpha",
@@ -1060,7 +1070,7 @@ test("success renderers receive replayed or hooked reports → display only sche
       return output;
     };
     const payload = (text: string) =>
-      name === "read" && !nativeRead ? `a.txt · 1 line\n1#ABCD│${text}` : text;
+      name === "read" && !nativeRead ? `a.txt · 1 line\n1#ABCD§${text}` : text;
     const report: SuccessReport = { tool: name, next: "CHECKED_REPORT_RECOVERY" };
     const checked = show(report, renderReport(report));
     assert.doesNotMatch(checked, /"next"/);

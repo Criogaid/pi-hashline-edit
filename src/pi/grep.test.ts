@@ -28,7 +28,7 @@ import { formatByteSize, outputBudgetsFor } from "./budgets.ts";
 import { reportOf } from "./report.ts";
 const { grepCounts } = await import("./grep-output.testing.ts");
 const { CONTEXT_GAP, parseFileHeader } = await import("./grep-output.ts");
-import { parseHashline } from "./anchor-format.ts";
+import { parseHashline, ROW_SEPARATOR } from "./anchor-format.ts";
 import { expectToolFailure } from "./report-failure.testing.ts";
 import { RegExpParser } from "@eslint-community/regexpp";
 import { COMMON_RG_ARGS, LINE_LISTING_ARGS, type CandidateLines } from "./rg-process.ts";
@@ -149,7 +149,7 @@ test("configured defaults → descriptions, limits, and context use registered v
       assert.match(description, new RegExp(`default ${expected}\\)`));
     }
     const expectedRow = (line: number) =>
-      `${line}#${computeLineHash(line, lines[line - 1], config.hashLen)}│${lines[line - 1]}`;
+      `${line}#${computeLineHash(line, lines[line - 1], config.hashLen)}${ROW_SEPARATOR}${lines[line - 1]}`;
     const rows = (result: unknown) =>
       text(result)
         .split("\n")
@@ -269,7 +269,9 @@ test("some grep paths are missing → searches existing paths and reports missin
           payload.split("\n").filter((line) => /^\d+#/.test(line)),
           existing
             .slice(0, limit)
-            .map(() => `1#${computeLineHash(1, "value", DEFAULT_CONFIG.hashLen)}│value`),
+            .map(
+              () => `1#${computeLineHash(1, "value", DEFAULT_CONFIG.hashLen)}${ROW_SEPARATOR}value`,
+            ),
         );
         assert.deepEqual(
           fake.calls[0].args.slice(-existing.length),
@@ -462,8 +464,8 @@ test("matched files → full-line hash anchors", async () => {
     const output = text(result);
     assert.match(output, /a\.ts · 2 matches/);
     assert.match(output, /b\.ts · 1 match/);
-    assert.match(output, new RegExp(`1#${computeLineHash(1, "alpha beta", 4)}│alpha beta`));
-    assert.match(output, /3#[0-9A-Z]+│alpha only/);
+    assert.match(output, new RegExp(`1#${computeLineHash(1, "alpha beta", 4)}§alpha beta`));
+    assert.match(output, /3#[0-9A-Z]+§alpha only/);
   });
 });
 
@@ -566,7 +568,11 @@ test("grep output byte limit → recovery follows output mode and effective cont
       paths.map((path) => writeFile(path, "before\nneedle\nafter\nneedle\nafter\nneedle\nafter\n")),
     );
     // Room for the header and one hit, but not its preceding context as well.
-    const budget = { ...DEFAULT_OUTPUT_BUDGETS, grepBytes: 48 };
+    const hit = `2#${computeLineHash(2, "needle", DEFAULT_CONFIG.hashLen)}${ROW_SEPARATOR}needle`;
+    const budget = {
+      ...DEFAULT_OUTPUT_BUDGETS,
+      grepBytes: Buffer.byteLength(`file-0.txt · 3 matches\n${hit}`),
+    };
     const config = {
       ...DEFAULT_CONFIG,
       grep: { ...DEFAULT_CONFIG.grep, defaultContext: 2 },
@@ -897,7 +903,7 @@ test("excluded changed file → contributes no preview limit or recovery to comp
       text(result).split("\n").slice(1),
       stableLines.map(
         (line, index) =>
-          `${index + 1}#${computeLineHash(index + 1, line, DEFAULT_CONFIG.hashLen)}│${line}`,
+          `${index + 1}#${computeLineHash(index + 1, line, DEFAULT_CONFIG.hashLen)}${ROW_SEPARATOR}${line}`,
       ),
     );
     assert.equal(report?.linePreviewLimit, undefined);
@@ -945,7 +951,7 @@ test("grep in a subdirectory returns a path that edits the matching file", async
     });
     const output = text(result);
     const displayPath = output.split(" · ")[0];
-    const contextAnchor = /^(2#[0-9A-Z]+)│/m.exec(output)?.[1];
+    const contextAnchor = /^(2#[0-9A-Z]+)§/m.exec(output)?.[1];
     assert.ok(contextAnchor);
     const edit: any = makeEditOverride(dir, DEFAULT_CONFIG);
     await call(edit, {
@@ -971,7 +977,7 @@ test("context preserves logical CRLF anchors around a matched line", async () =>
     const file = join(dir, "a.ts");
     await writeFile(
       file,
-      "outside-before\r\nalpha beta drop\r\nbefore survivor\r\nalpha beta\r\nafter survivor\r\nalpha only\r\noutside-after\r\n",
+      "outside-before\r\nalpha beta drop\r\nbefore survivor §│|\r\nalpha beta §│|\r\nafter survivor\r\nalpha only\r\noutside-after\r\n",
     );
     const fake = fakeBackend({ paths: [file] });
 
@@ -981,14 +987,14 @@ test("context preserves logical CRLF anchors around a matched line", async () =>
     assert.equal(contextSchema.minimum, 0);
     assert.equal(contextSchema.maximum, 20);
     assert.equal(contextSchema.multipleOf, 1);
-    const result = await call(tool, { pattern: "beta$", literal: false, context: 1 });
+    const result = await call(tool, { pattern: "beta §│\\|$", literal: false, context: 1 });
     assert.equal(
       text(result),
       [
         "a.ts · 1 match",
-        `3#${computeLineHash(3, "before survivor", 4)}│before survivor`,
-        `4#${computeLineHash(4, "alpha beta", 4)}│alpha beta`,
-        `5#${computeLineHash(5, "after survivor", 4)}│after survivor`,
+        `3#${computeLineHash(3, "before survivor §│|", 4)}${ROW_SEPARATOR}before survivor §│|`,
+        `4#${computeLineHash(4, "alpha beta §│|", 4)}${ROW_SEPARATOR}alpha beta §│|`,
+        `5#${computeLineHash(5, "after survivor", 4)}${ROW_SEPARATOR}after survivor`,
       ].join("\n"),
     );
   });
@@ -1092,10 +1098,10 @@ test("aligns TUI line numbers across files to the widest result", () => {
   const tool = makeMockGrep(process.cwd(), DEFAULT_CONFIG, fakeBackend().backend);
   const raw = [
     "a.ts · 2 matches",
-    "99#ABCD│  alpha",
-    "100#ABCD│    beta",
+    "99#ABCD§  alpha",
+    "100#ABCD§    beta",
     "b.ts · 1 match",
-    "7#ABCD│gamma",
+    "7#ABCD§gamma",
   ].join("\n");
   const theme = { fg: (_color: string, value: string) => value };
   const rendered = tool.renderResult!(
@@ -1159,7 +1165,7 @@ test("matching rows exceed limit → bounded results offer optional continuation
       pattern: "alpha",
       limit,
     });
-    assert.match(text(result), /1#[0-9A-Z]+│alpha beta/);
+    assert.match(text(result), /1#[0-9A-Z]+§alpha beta/);
     assert.equal(reportOf(result, "grep")?.matchLimit, limit);
     assert.match(
       reportOf(result, "grep")?.next ?? "",
@@ -1175,7 +1181,7 @@ test("literal punctuation → exact text is matched", async () =>
     const fake = fakeBackend({ paths: [file] });
     const tool = makeMockGrep(dir, DEFAULT_CONFIG, fake.backend);
     const result = await call(tool, { pattern: "foo(0)", literal: true });
-    assert.match(text(result), /1#[0-9A-Z]+│foo\(0\)/);
+    assert.match(text(result), /1#[0-9A-Z]+§foo\(0\)/);
     assert.equal(fake.calls.length, 1);
   }));
 
@@ -1395,7 +1401,7 @@ test("grep previews invalid UTF-8 without anchors and skips NUL hits in every mo
       path: invalid,
       context: 1,
     });
-    assert.match(text(result), /1│a\n2│�\(/);
+    assert.match(text(result), /1§a\n2§�\(/);
     assert.deepEqual(reportOf(result, "grep")?.invalidUtf8, ["invalid.txt"]);
     assert.doesNotMatch(text(result), /\d+#/);
     assert.equal(reportOf(result, "grep")?.diagnostics, undefined);

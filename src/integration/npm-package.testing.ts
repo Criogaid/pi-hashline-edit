@@ -40,7 +40,7 @@ test("installed extension completes file, worker, and command operations", {
       .map((block) => block.text)
       .join("\n");
   const anchor = (id: string) => {
-    const match = /^(1#[0-9A-Z]+)│before$/m.exec(text(id));
+    const match = /^(1#[0-9A-Z]+)§before$/m.exec(text(id));
     assert.ok(match, `Missing copied anchor in ${id}`);
     return match[1];
   };

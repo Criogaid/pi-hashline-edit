@@ -238,7 +238,7 @@ test("regex and case modes across line endings → real grep agrees with native 
             assert.equal(result.isError, undefined, JSON.stringify(reportOf(result, "grep")));
             const body = result.content[0];
             assert.ok(body.type === "text");
-            const actual = [...body.text.matchAll(/^(\d+)#[0-9A-Z]+│/gm)].map((match) =>
+            const actual = [...body.text.matchAll(/^(\d+)#[0-9A-Z]+§/gm)].map((match) =>
               Number(match[1]),
             );
             assert.deepEqual(actual, expected);
@@ -268,8 +268,8 @@ test("malformed UTF-8 → character classes match replacement characters in the 
     assert.equal(grepCounts(result).matches, 2);
     const body = result.content[0];
     assert.ok(body.type === "text");
-    assert.match(body.text, /2│axb/);
-    assert.match(body.text, /1│a�b/);
+    assert.match(body.text, /2§axb/);
+    assert.match(body.text, /1§a�b/);
     assert.doesNotMatch(body.text, /\d+#/);
   }
 });
@@ -404,7 +404,7 @@ test("zero-width assertions at LF and CRLF boundaries → match only empty physi
       assert.equal(result.isError, undefined, JSON.stringify(reportOf(result, "grep")));
       const body = result.content[0];
       assert.ok(body.type === "text");
-      const lines = [...body.text.matchAll(/^(\d+)#[0-9A-Z]+│/gm)].map((match) => Number(match[1]));
+      const lines = [...body.text.matchAll(/^(\d+)#[0-9A-Z]+§/gm)].map((match) => Number(match[1]));
       assert.deepEqual(lines, [4, 6]);
       assert.equal(grepCounts(result).matches, 2);
     });
