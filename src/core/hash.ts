@@ -59,6 +59,12 @@ export const HASH_LEN_MAX = 8;
 /**
  * Compute the hash of a single line from its 1-based line number and content.
  *
+ * Another package that prints the same anchors must repeat these rules exactly: 32-bit FNV-1a
+ * over the UTF-16 code units of the decimal line number, LF and the content. The content has no
+ * line terminator and keeps a leading BOM and a lone CR. Each character encodes 5 bits from
+ * HASH_ALPHABET, taken from the low end, and the first character taken comes last. Check value:
+ * line 1, `é🙂`, length 4 gives `R2BJ`.
+ *
  * @param line    1-based line number
  * @param content the line's content (no line terminator)
  * @param len     caller-selected hash length
