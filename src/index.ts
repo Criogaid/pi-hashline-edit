@@ -2,7 +2,7 @@
  * pi-hashline-edit extension entry.
  *
  * Overrides Pi's built-in read, grep, edit, and write: read and grep output
- * `LINE#HASH│content` anchors, edit applies structured ops on those anchors, and
+ * `LINE#HASH§content` anchors, edit applies structured ops on those anchors, and
  * write publishes whole files through the same commit layer. Adds `replace`
  * (literal or JavaScript-regex replacement across a file). Each tool carries its
  * own renderer; src/pi/AGENTS.md maps the modules.

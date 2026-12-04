@@ -49,9 +49,9 @@ Pi's model uses the tools automatically. A `read` returns lines with anchors:
 
 ```text
 greet.ts · 3 lines
-1#ZR63│export function greet() {
-2#GFYR│  return "hello";
-3#FNSZ│}
+1#ZR63§export function greet() {
+2#GFYR§  return "hello";
+3#FNSZ§}
 ```
 
 The model copies an anchor into `edit`:

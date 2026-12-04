@@ -26,7 +26,12 @@ import type { ImageContent } from "@earendil-works/pi-ai";
 import { Text } from "@earendil-works/pi-tui";
 import { IsString, IsUnion, Type, type TSchema } from "typebox";
 import { scanTextLines } from "./text-stream.ts";
-import { createAnchorFormatter, displayCarriageReturns, parseHashline } from "./anchor-format.ts";
+import {
+  createAnchorFormatter,
+  displayCarriageReturns,
+  parseHashline,
+  ROW_SEPARATOR,
+} from "./anchor-format.ts";
 import { serializePath } from "./path.ts";
 import { escapeControls, renderToolError, reportLines, splitReport } from "./render.ts";
 import { POSITIVE_SAFE_INTEGER, STRICT_SAMPLING } from "./schema.ts";
@@ -83,7 +88,7 @@ const READ_HEADER = /^(.+?) · ((\d+) lines?(?: \(from line (\d+)\))?(?: · no t
 
 /**
  * Render the expanded read body for the TUI: color the header, strip the
- * `LINE#HASH│` prefix from every anchor line to `   N: content` (rows read with
+ * `LINE#HASH§` prefix from every anchor line to `   N: content` (rows read with
  * `anchors: false` have no prefix and are numbered from the header's offset), and
  * syntax-highlight the code block by the file's language (falls back to a
  * single `toolOutput` color when the language is unknown or the highlight
@@ -170,8 +175,7 @@ export function makeReadOverride(
       ),
       anchors: Type.Optional(
         Type.Boolean({
-          description:
-            "false returns the lines as they are in the file, with no header or LINE#HASH│ prefixes, for text you will read or parse but not edit; about a third fewer tokens (default true).",
+          description: `false returns the lines as they are in the file, with no header or LINE#HASH${ROW_SEPARATOR} prefixes, for text you will read or parse but not edit; about a third fewer tokens (default true).`,
         }),
       ),
     },
@@ -182,8 +186,7 @@ export function makeReadOverride(
   return {
     name: "read" as const,
     label: "read",
-    description:
-      "Read a file's text; images return as attachments. Lines show as LINE#HASH│content anchors for edit after one header line; anchors: false returns the lines alone. CRLF line endings show as LF and standalone CR as ␍.",
+    description: `Read a file's text; images return as attachments. Lines show as LINE#HASH${ROW_SEPARATOR}content anchors for edit after one header line; anchors: false returns the lines alone. CRLF line endings show as LF and standalone CR as ␍.`,
     promptSnippet: "Read file text, with line anchors for edit",
     promptGuidelines: ["Files containing NUL go to native read without a Hashline header."],
     parameters,

@@ -24,10 +24,12 @@ export function anchorPattern(hashLen: number): string {
  * Separates a row's line reference from its displayed content. Rows are split on LF only, so
  * row and header patterns use `s`: content may hold U+2028 or U+2029, which `.` skips otherwise.
  */
-const ROW_SEPARATOR = "│";
+export const ROW_SEPARATOR = "§";
+/** Parsing also accepts `│`, the separator in recorded sessions, so their cards still show content. */
+const PARSED_ROW_SEPARATOR = `[${ROW_SEPARATOR}│]`;
 const ANCHOR_TOKEN = new RegExp(`^${anchorSource("+")}$`);
 const HASHLINE_ROW = new RegExp(
-  `^${anchorSource(`{${HASH_LEN_MIN},${HASH_LEN_MAX}}`)}${ROW_SEPARATOR}(.*)$`,
+  `^${anchorSource(`{${HASH_LEN_MIN},${HASH_LEN_MAX}}`)}${PARSED_ROW_SEPARATOR}(.*)$`,
   "s",
 );
 
@@ -40,7 +42,7 @@ export function parseAnchorToken(value: string): { line: number; hash: string } 
 interface HashlineRow {
   /** Line number as written in the anchor (string form). */
   lineNo: string;
-  /** Line content with the `LINE#HASH│` prefix removed. */
+  /** Line content with the `LINE#HASH§` prefix removed. */
   content: string;
 }
 
@@ -50,9 +52,9 @@ export function parseHashline(line: string): HashlineRow | null {
   return match ? { lineNo: match[1], content: match[3] } : null;
 }
 
-const PLAIN_ROW = new RegExp(`^${LINE_NUMBER}${ROW_SEPARATOR}(.*)$`, "s");
+const PLAIN_ROW = new RegExp(`^${LINE_NUMBER}${PARSED_ROW_SEPARATOR}(.*)$`, "s");
 
-/** Parse an anchored row or a non-editable `LINE│content` row; null for other text. */
+/** Parse an anchored row or a non-editable `LINE§content` row; null for other text. */
 export function parseDisplayRow(line: string): HashlineRow | null {
   const anchored = parseHashline(line);
   if (anchored) return anchored;
@@ -71,7 +73,7 @@ export function displayCarriageReturns(text: string): string {
   return text.replace(/\r/g, "␍");
 }
 
-/** Non-editable `LINE│content` row for text that cannot carry an anchor. */
+/** Non-editable `LINE§content` row for text that cannot carry an anchor. */
 export function plainRow(line: number, displayContent: string): string {
   return `${line}${ROW_SEPARATOR}${displayCarriageReturns(displayContent)}`;
 }

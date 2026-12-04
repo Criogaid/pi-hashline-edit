@@ -49,9 +49,9 @@ Pi 的模型会自动使用这些工具。`read` 返回带锚点的行：
 
 ```text
 greet.ts · 3 lines
-1#ZR63│export function greet() {
-2#GFYR│  return "hello";
-3#FNSZ│}
+1#ZR63§export function greet() {
+2#GFYR§  return "hello";
+3#FNSZ§}
 ```
 
 模型把锚点复制到 `edit` 中：
