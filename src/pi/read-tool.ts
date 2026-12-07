@@ -33,7 +33,13 @@ import {
   ROW_SEPARATOR,
 } from "./anchor-format.ts";
 import { serializePath } from "./path.ts";
-import { escapeControls, renderToolError, reportLines, splitReport } from "./render.ts";
+import {
+  escapeControls,
+  renderCardBody,
+  renderToolError,
+  reportLines,
+  splitReport,
+} from "./render.ts";
 import { POSITIVE_SAFE_INTEGER, STRICT_SAMPLING } from "./schema.ts";
 import { HashlineError } from "../core/errors.ts";
 import { requireRegularFile } from "./file-read.ts";
@@ -217,20 +223,14 @@ export function makeReadOverride(
       const text = payload?.type === "text" ? payload.text : "";
       // Only a read with `anchors: false` carries its header in details, which records the call
       // that ran; arguments Pi cannot coerce do not describe it.
-      return new Text(
-        [
-          renderReadBody(
-            text,
-            String(context.args?.path ?? ""),
-            result.details?.header,
-            report?.lineTooLong,
-            theme,
-          ),
-          ...(report ? reportLines(report, theme) : []),
-        ].join("\n"),
-        0,
-        0,
+      const body = renderReadBody(
+        text,
+        String(context.args?.path ?? ""),
+        result.details?.header,
+        report?.lineTooLong,
+        theme,
       );
+      return renderCardBody([body], theme, context, report ? reportLines(report, theme) : []);
     },
 
     async execute(

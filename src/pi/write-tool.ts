@@ -1,6 +1,5 @@
 import { Type, type Static } from "typebox";
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
-import { Text } from "@earendil-works/pi-tui";
 import {
   createWriteToolDefinition,
   type Theme,
@@ -13,6 +12,7 @@ import {
   MUTATION_CARD_SHOWN,
   NO_NET_CHANGE,
   reportLines,
+  renderCardBody,
   renderToolError,
   splitReport,
 } from "./render.ts";
@@ -87,7 +87,7 @@ export function makeWriteOverride(env: MutationToolEnvironment) {
         ...(report?.publication === "NOT_PUBLISHED" ? [theme.fg("success", NO_NET_CHANGE)] : []),
         ...(report ? reportLines(report, theme, MUTATION_CARD_SHOWN) : []),
       ];
-      if (lines.length) return new Text(lines.join("\n"), 0, 0);
+      if (lines.length) return renderCardBody(lines, theme, context);
       return builtin.renderResult!({ ...result, details: undefined }, options, theme, context);
     },
   };

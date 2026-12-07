@@ -50,14 +50,15 @@ function renderDiffPreview(
   expanded: boolean,
   theme: Theme,
   hints: ExpandHints,
-): string {
+  facts: readonly string[],
+): Text {
   const hidden = rows.length - MAX_COLLAPSED_DIFF_LINES;
-  if (expanded || hidden <= 0) return renderDiff(diff);
+  if (expanded || hidden <= 0) return renderCardBody([renderDiff(diff)], theme, hints, facts);
   // Pi emits one row per input row and highlights only a run of one deletion followed by
   // one addition. Two lookahead rows distinguish an offscreen partner from a longer run.
   const prefix = rows.slice(0, MAX_COLLAPSED_DIFF_LINES + 2).join("\n");
-  const shown = renderDiff(prefix).split("\n", MAX_COLLAPSED_DIFF_LINES).join("\n");
-  return `${shown}\n${hiddenRowsMarker(hidden, theme, hints)}`;
+  const shown = renderDiff(prefix).split("\n", MAX_COLLAPSED_DIFF_LINES);
+  return renderCardBody(shown, theme, hints, facts, hidden);
 }
 
 /** Added/removed line counts of a pi-format diff string (`+N`/`-N` leading char). */
@@ -133,6 +134,18 @@ function publishDiffCounts(
     refreshHeader(counts);
 }
 
+/** Place already styled rows, the expand hint, and report rows in the Pi text component. */
+export function renderCardBody(
+  lines: readonly string[],
+  theme: Theme,
+  hints: ExpandHints,
+  facts: readonly string[] = [],
+  hidden = 0,
+): Text {
+  const more = hidden > 0 ? [hiddenRowsMarker(hidden, theme, hints)] : [];
+  return new Text([...lines, ...more, ...facts].join("\n"), 0, 0);
+}
+
 /**
  * Render a bounded preview; expanding reveals every supplied line. `facts` follow the preview
  * and are never hidden, so a collapsed card still shows its report.
@@ -145,11 +158,7 @@ export function renderOutputPreview(
   facts: readonly string[] = [],
 ): Text {
   const shown = expanded ? lines : lines.slice(0, MAX_COLLAPSED_OUTPUT_LINES);
-  const more =
-    shown.length < lines.length
-      ? [hiddenRowsMarker(lines.length - shown.length, theme, hints)]
-      : [];
-  return new Text([...shown, ...more, ...facts].join("\n"), 0, 0);
+  return renderCardBody(shown, theme, hints, facts, lines.length - shown.length);
 }
 
 /** A value on one line when it is a scalar; lists and objects continue on indented lines. */
@@ -375,8 +384,7 @@ export function diffCardRenderers<TArgs>(
         publishDiffCounts(rows, context, (counts) => {
           context.state.callText?.setText(header(context.args, theme, context.cwd, counts));
         });
-        const body = renderDiffPreview(diff, rows, expanded, theme, context);
-        return new Text([body, ...facts].join("\n"), 0, 0);
+        return renderDiffPreview(diff, rows, expanded, theme, context, facts);
       }
       const emptyDiff =
         report?.publication === "NOT_PUBLISHED"
@@ -384,7 +392,7 @@ export function diffCardRenderers<TArgs>(
           : report?.publication === "PUBLISHED"
             ? "Updated; no logical line diff"
             : "No diff available";
-      return new Text([theme.fg("success", emptyDiff), ...facts].join("\n"), 0, 0);
+      return renderCardBody([theme.fg("success", emptyDiff)], theme, context, facts);
     },
   };
 }
