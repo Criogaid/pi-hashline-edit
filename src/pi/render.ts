@@ -52,12 +52,12 @@ function renderDiffPreview(
   hints: ExpandHints,
   facts: readonly string[],
 ): Text {
-  const hidden = rows.length - MAX_COLLAPSED_DIFF_LINES;
-  if (expanded || hidden <= 0) return renderCardBody([renderDiff(diff)], theme, hints, facts);
+  const hidden = expanded ? 0 : Math.max(0, rows.length - MAX_COLLAPSED_DIFF_LINES);
   // Pi emits one row per input row and highlights only a run of one deletion followed by
   // one addition. Two lookahead rows distinguish an offscreen partner from a longer run.
-  const prefix = rows.slice(0, MAX_COLLAPSED_DIFF_LINES + 2).join("\n");
-  const shown = renderDiff(prefix).split("\n", MAX_COLLAPSED_DIFF_LINES);
+  const input = hidden ? rows.slice(0, MAX_COLLAPSED_DIFF_LINES + 2).join("\n") : diff;
+  const body = renderDiff(escapeControls(input));
+  const shown = hidden ? body.split("\n", MAX_COLLAPSED_DIFF_LINES) : [body];
   return renderCardBody(shown, theme, hints, facts, hidden);
 }
 
@@ -163,9 +163,9 @@ export function renderOutputPreview(
 
 /** A value on one line when it is a scalar; lists and objects continue on indented lines. */
 function factLines(key: string, value: unknown, theme: Theme, indent = ""): string[] {
-  const label = `${indent}${theme.fg("accent", key)}:`;
+  const label = `${indent}${theme.fg("accent", escapeControls(key))}:`;
   if (value === null || typeof value !== "object") {
-    const [first, ...rest] = String(value).split("\n");
+    const [first, ...rest] = escapeControls(String(value)).split("\n");
     return [`${label} ${first}`, ...rest.map((line) => `${indent}  ${line}`)];
   }
   if (!Array.isArray(value))
@@ -176,13 +176,15 @@ function factLines(key: string, value: unknown, theme: Theme, indent = ""): stri
   return [
     label,
     ...value.flatMap((item: unknown) => {
-      if (item === null || typeof item !== "object") return [`${indent}  - ${String(item)}`];
+      if (item === null || typeof item !== "object")
+        return [`${indent}  - ${escapeControls(String(item))}`];
       // Scalar fields share the item's line; nested lists follow it.
       const entries = Object.entries(item);
       const scalars = entries.filter(([, v]) => v === null || typeof v !== "object");
       const nested = entries.filter(([, v]) => v !== null && typeof v === "object");
+      const fields = scalars.map(([k, v]) => `${k}: ${String(v)}`).join(" · ");
       return [
-        `${indent}  - ${scalars.map(([k, v]) => `${k}: ${String(v)}`).join(" · ")}`,
+        `${indent}  - ${escapeControls(fields)}`,
         ...nested.flatMap(([k, v]) => factLines(k, v, theme, `${indent}    `)),
       ];
     }),
@@ -203,10 +205,12 @@ function argumentLines(
   if (report.omittedIssues)
     lines.push(theme.fg("warning", `${report.omittedIssues} issues omitted from diagnostic.`));
   for (const { field, reason, fix } of report.issues) {
-    const [first, ...rest] = reason.split("\n");
-    lines.push(`${theme.fg("accent", theme.bold(field))}: ${theme.fg("error", first)}`);
+    const [first, ...rest] = escapeControls(reason).split("\n");
+    lines.push(
+      `${theme.fg("accent", theme.bold(escapeControls(field)))}: ${theme.fg("error", first)}`,
+    );
     for (const line of rest) lines.push(`  ${theme.fg("error", line)}`);
-    if (fix) lines.push(`  ${theme.fg("dim", fix)}`);
+    if (fix) lines.push(`  ${theme.fg("dim", escapeControls(fix))}`);
   }
   return lines;
 }
@@ -230,18 +234,22 @@ export function reportLines(
   if (report.error !== undefined) {
     const { path } = report;
     const target = path === undefined ? "" : ` ${Array.isArray(path) ? path.join(", ") : path}`;
-    lines.push(theme.fg("error", theme.bold(`${report.error} · ${report.tool}${target}`)));
+    lines.push(
+      theme.fg("error", theme.bold(`${report.error} · ${report.tool}${escapeControls(target)}`)),
+    );
     if (report.publication !== undefined)
       lines.push(
         theme.fg(report.publication === "NOT_PUBLISHED" ? "dim" : "warning", report.publication),
       );
-    for (const line of report.message.split("\n")) lines.push(theme.fg("error", line));
+    for (const line of escapeControls(report.message).split("\n"))
+      lines.push(theme.fg("error", line));
   }
   for (const [key, value] of reportEntries(report)) {
     if (HEADER_FIELDS.includes(key) || shown.has(key)) continue;
     for (const line of factLines(key, value, theme)) lines.push(line);
   }
-  if (report.next !== undefined) lines.push(`${theme.fg("dim", "next:")} ${report.next}`);
+  if (report.next !== undefined)
+    lines.push(`${theme.fg("dim", "next:")} ${escapeControls(report.next)}`);
   return lines;
 }
 
@@ -287,12 +295,17 @@ function formatRequestArguments(args: unknown): string {
   }
 }
 
-/** Show control characters as `\uXXXX`, except tab and LF: file text and arguments must not change the terminal. */
+/** Show terminal controls as `\uXXXX`, preserving tab and LF for layout. */
 export function escapeControls(text: string): string {
   return text.replace(
     /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g,
     (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`,
   );
+}
+
+/** Style a literal output row after escaping terminal controls. */
+export function renderPlainOutputLine(line: string, theme: Theme): string {
+  return theme.fg("toolOutput", escapeControls(line));
 }
 
 /** Format raw call arguments under a dim label. */
@@ -305,7 +318,7 @@ function requestArgumentLines(args: unknown, theme: Theme): string[] {
 }
 
 /**
- * Render a failure from its report; text that is not ours keeps its original lines.
+ * Render a failure from its report, or show the original diagnostic as literal text.
  * Expanded cards append raw request arguments when available; collapsed cards show an
  * expand hint whenever hidden error lines or request arguments remain.
  */
@@ -323,7 +336,9 @@ export function renderToolError(
       ? reportLines(report, theme)
       : result.content.flatMap((block) =>
           block.type === "text" && block.text
-            ? block.text.split("\n").map((line) => theme.fg("error", line))
+            ? escapeControls(block.text)
+                .split("\n")
+                .map((line) => theme.fg("error", line))
             : [],
         );
   const lines = rawLines.length ? rawLines : [theme.fg("error", "Error")];

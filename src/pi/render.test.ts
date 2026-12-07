@@ -511,6 +511,29 @@ test("diff previews retain standalone CR and literal control-picture characters"
   assert.match(preview.render(160).join("\n"), /␍/);
 });
 
+test("terminal controls in mutation diffs → display as literal escapes", async (t) => {
+  initTheme("dark");
+  const before = "old\u0007value\n" + "removed\n".repeat(25);
+  const after = "new\u0007value\n" + "added\n".repeat(25);
+  const details = generateMutationDetails(before, after, []);
+  const { renderResult } = diffCardRenderers("edit", "Editing…", () => "");
+  for (const expanded of [false, true]) {
+    await t.test(expanded ? "expanded" : "collapsed", () => {
+      const output = renderResult({ content: [], details }, { expanded, isPartial: false }, theme, {
+        args: {},
+        cwd: process.cwd(),
+        state: {},
+        isError: false,
+        ...hints,
+      })
+        .render(120)
+        .join("\n");
+      assert.doesNotMatch(output, /\u0007/);
+      assert.ok(stripVTControlCharacters(output).includes(String.raw`old\u0007value`));
+    });
+  }
+});
+
 test("150,000 rows in one grep group → renders every row with shared indentation folded", () => {
   initTheme("dark");
   const rowCount = 150_000;
@@ -637,12 +660,12 @@ test("terminal controls in grep output → display as literal escapes", async (t
   await t.test("anchored file group", () => {
     const formatter = createAnchorFormatter(DEFAULT_CONFIG.hashLen);
     const raw = [
-      "example.txt · 2 matches",
+      "exam\u007fple.txt · 2 matches",
       formatter.row(1, `  ${controls}\ttail`),
       formatter.row(2, "  ordinary text"),
     ].join("\n");
     assert.deepEqual(toDisplayLines(raw, unstyledTheme as typeof theme), [
-      "example.txt · 2 matches",
+      String.raw`exam\u007fple.txt · 2 matches`,
       `   1: › ${escaped}\ttail`,
       "   2: › ordinary text",
     ]);
@@ -653,6 +676,40 @@ test("terminal controls in grep output → display as literal escapes", async (t
       `plain ${escaped}`,
     ]);
   });
+
+  for (const outputMode of ["files", "count"] as const) {
+    await t.test(outputMode, () => {
+      initTheme("dark");
+      const cwd = process.cwd();
+      const tool = makeGrepOverride(cwd, DEFAULT_CONFIG);
+      const suffix = outputMode === "count" ? ": 1" : "";
+      const options = { expanded: true, isPartial: false };
+      const rendered = tool.renderResult(
+        { content: [{ type: "text", text: `exam\u007fple.txt${suffix}` }], details: undefined },
+        options,
+        theme,
+        {
+          ...options,
+          ...hints,
+          args: { pattern: ["needle"], literal: true, outputMode },
+          argsComplete: true,
+          cwd,
+          executionStarted: true,
+          invalidate() {},
+          isError: false,
+          keyText: () => "",
+          lastComponent: undefined,
+          outputPad: 1,
+          showImages: false,
+          state: {},
+          toolCallId: "grep-path-controls",
+          durationMs: undefined,
+        },
+      );
+      const output = stripVTControlCharacters(rendered.render(120).join("\n")).trimEnd();
+      assert.equal(output, String.raw`exam\u007fple.txt${suffix}`);
+    });
+  }
 });
 
 test("grep gap row between two groups of one file → TUI keeps it between their aligned rows", () => {
@@ -1096,6 +1153,39 @@ test("success renderers receive replayed or hooked reports → display only sche
       assert.ok(show(report, payload(foreign)).includes(foreign));
     }
   }
+});
+
+test("terminal controls in report facts → display as literal escapes", () => {
+  initTheme("dark");
+  const report: Report = {
+    tool: "edit",
+    path: "exam\u007fple.txt",
+    error: "ANCHOR_MISMATCH",
+    message: "Anchors did not match the current file.",
+    publication: "NOT_PUBLISHED",
+    failures: [
+      {
+        field: "steps[0].anchor",
+        action: "replace",
+        cited: "4#GFYR",
+        result: "shifted",
+        candidate: "5#FNSZ",
+        content: "target\u0007value",
+      },
+    ],
+    candidateNeighborhoods: [{ lines: "6-6", rows: ["6#ZR63§neighbor\u0007value"] }],
+  };
+  const rendered = renderToolError(
+    { content: [], details: { report } },
+    "edit",
+    theme,
+    true,
+    hints,
+  );
+  const output = stripVTControlCharacters(rendered.render(120).join("\n"));
+  assert.ok(output.includes(String.raw`exam\u007fple.txt`));
+  assert.ok(output.includes(String.raw`target\u0007value`));
+  assert.ok(output.includes(String.raw`neighbor\u0007value`));
 });
 
 test("report text has many short lines within the byte budget → renders every diagnostic line", async (t) => {

@@ -750,7 +750,7 @@ test('read with anchors coerced from "false" → expanded card preserves the fil
 
 test("terminal controls in read output → display as literal escapes in the expanded card", async (t) =>
   withDir(async (dir) => {
-    const path = "controls.txt";
+    const path = "controls\u007f.txt";
     const rows = ["start\u001b]0;demo\u0007\u009bend", "left\tright", "before\rafter"];
     await writeFile(join(dir, path), rows.join("\n") + "\n");
     const tool = makeReadOverride(dir, DEFAULT_CONFIG);
@@ -794,7 +794,7 @@ test("terminal controls in read output → display as literal escapes in the exp
           .render(120)
           .map((line) => line.trimEnd());
         assert.deepEqual(rendered, [
-          header,
+          String.raw`controls\u007f.txt · 3 lines`,
           String.raw`   1: start\u001b]0;demo\u0007\u009bend`,
           "   2: left   right",
           anchors ? "   3: before␍after" : String.raw`   3: before\u000dafter`,

@@ -111,7 +111,9 @@ function renderReadBody(
   // Interpolation also coerces text supplied by result hooks for unanchored reads.
   const lines = (plain ? `${plainHeader}\n${text}` : text).split("\n");
   const header = READ_HEADER.exec(lines[0]);
-  const out = header ? [theme.fg("success", header[1]) + theme.fg("dim", ` · ${header[2]}`)] : [];
+  const out = header
+    ? [theme.fg("success", escapeControls(header[1])) + theme.fg("dim", ` · ${header[2]}`)]
+    : [];
 
   const firstLine = Number(header?.[4] ?? DEFAULT_OFFSET);
   // Unanchored text cannot distinguish zero rows from one empty row. Use the read's metadata.

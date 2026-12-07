@@ -93,7 +93,7 @@ Grep visits input paths in the order supplied and uses ripgrep's sorted director
 
 Grep matches the LF view (the file's text with CRLF line endings shown as LF) with native JavaScript regexes under the `m` flag; `ignoreCase` adds `i`, and grep takes no other flags. Without `multiline`, each physical line is searched separately; with it, the whole file is searched and every physical line touched by a match is returned. Context rows do not count toward `limit`; when they are shown, a `--` row separates groups of rows that are not adjacent lines of one file. Content output re-reads matched files and omits any whose revision (the SHA-256 of its bytes) changed; `files` and `count` report the searched snapshot without a second read. Incomplete scans state their diagnostics or scan limit in the report.
 
-The grep card preserves file paths and count rows as returned. Only `content` mode formats match rows for display, hiding anchor hashes and folding shared indentation.
+The grep card displays file paths and count rows with terminal controls escaped. In `content` mode, match rows hide anchor hashes and fold shared indentation.
 
 ### replace
 
