@@ -161,7 +161,7 @@ test("concurrent change during post-publication read without then_run → succee
           mutation.name === "edit" ? "edit" : mutation.name === "replace" ? "replace" : "write",
         );
         assert.equal(report?.publication, "PUBLISHED");
-        assert.match(report?.next ?? "", /Read the file before further edits/);
+        assert.match(report?.next ?? "", /Read the file with anchors: true before further edits/);
         assert.doesNotMatch(text(result), /Updated anchors|retry the tool/);
         assert.equal(report?.then_run, undefined);
         assert.equal(report?.freshness, "changed");
@@ -214,7 +214,7 @@ for (const observation of [1, 2]) {
           assert.equal(report?.freshnessError?.message, READ_FAILURE.message);
           assert.equal(report?.freshnessError?.code, "EIO");
         }
-        assert.match(report?.next ?? "", /Read the file before further edits/);
+        assert.match(report?.next ?? "", /Read the file with anchors: true before further edits/);
         assert.doesNotMatch(text(result), /retry the tool/);
         await assertTarget(path, PUBLISHED, disturbance);
       });
@@ -260,7 +260,10 @@ test("disturbance during post-command freshness read → retains publication and
           reportOf(result, "write")?.freshness,
           disturbance === "I/O failure" ? "unknown" : "changed",
         );
-        assert.match(reportOf(result, "write")?.next ?? "", /Read the file before further edits/);
+        assert.match(
+          reportOf(result, "write")?.next ?? "",
+          /Read the file with anchors: true before further edits/,
+        );
         assert.doesNotMatch(text(result), /Updated anchors|retry the tool/);
         await assertTarget(path, PUBLISHED, disturbance);
       },

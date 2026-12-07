@@ -135,7 +135,7 @@ interface FormatMatchesOptions {
   readonly files: readonly GrepFileMatch[];
   readonly outputMode: GrepOutputMode;
   readonly context: number;
-  readonly anchors: AnchorFormatter;
+  readonly anchors: AnchorFormatter | undefined;
   readonly signal: AbortSignal;
   readonly budget: OutputBudgets;
 }
@@ -194,6 +194,10 @@ function contentBlock(
   const header = formatFileHeader(displayPath, rows.length);
   const content = filePrefix(header, budget.grepBytes);
   const solo = context > 0 ? filePrefix(header, budget.grepBytes) : undefined;
+  const formatRow =
+    snapshot.validUtf8 && anchors
+      ? anchors.row
+      : (line: number, _text: string, display: string) => plainRow(line, display);
   const firstRowBytes = budget.grepBytes - rowBytes(header, "\n");
   const previewMinimums: PreviewMinimum[] = [];
   const hitIndices: number[] = [];
@@ -205,8 +209,7 @@ function contentBlock(
       const column = columns.get(number);
       const gap = context > 0 && previousLine !== 0 && number > previousLine + 1;
       previousLine = number;
-      const row = (display: string) =>
-        snapshot.validUtf8 ? anchors.row(number, text, display) : plainRow(number, display);
+      const row = (display: string) => formatRow(number, text, display);
       const regular = previewLine(text, column, budget.grepPreviewUnits);
       const firstContent = content.lines.length === 1;
       const firstSolo = column !== undefined && solo?.lines.length === 1;

@@ -49,7 +49,11 @@ import { reportResult, runTool, type ReportDetails } from "./report.ts";
 import { SCRIPT_OUTPUT_SCHEMAS } from "./report-schema.ts";
 import { formatByteSize } from "./budgets.ts";
 import type { ToolEnvironment } from "./config.ts";
-import { createArgumentBoundary, noArgumentProduct } from "./argument-validation.ts";
+import {
+  checkRawAnchors,
+  createArgumentBoundary,
+  noArgumentProduct,
+} from "./argument-validation.ts";
 
 const DEFAULT_OFFSET = 1;
 
@@ -188,20 +192,24 @@ export function makeReadOverride(
           description: `Maximum lines to read (default ${defaultLimit}).`,
         }),
       ),
-      anchors: Type.Optional(
-        Type.Boolean({
-          description: `false returns the lines as they are in the file, with no header or LINE#HASH${ROW_SEPARATOR} prefixes, for text you will read or parse but not edit; about a third fewer tokens (default true).`,
-        }),
-      ),
+      anchors: Type.Boolean({
+        description: `true returns a header and LINE#HASH${ROW_SEPARATOR} prefixes for editing. false returns the lines alone for reading or parsing.`,
+      }),
     },
     { additionalProperties: false },
   );
 
-  const boundary = createArgumentBoundary(parameters, cwd, budgets, () => noArgumentProduct);
+  const boundary = createArgumentBoundary(
+    parameters,
+    cwd,
+    budgets,
+    () => noArgumentProduct,
+    checkRawAnchors,
+  );
   return {
     name: "read" as const,
     label: "read",
-    description: `Read a file's text; images return as attachments. Lines show as LINE#HASH${ROW_SEPARATOR}content anchors for edit after one header line; anchors: false returns the lines alone. CRLF line endings show as LF and standalone CR as ␍.`,
+    description: `Read a file's text; images return as attachments. Set anchors to true for LINE#HASH${ROW_SEPARATOR}content lines and a header, or false for the lines alone. CRLF line endings show as LF and standalone CR as ␍.`,
     promptSnippet: "Read file text, with line anchors for edit",
     promptGuidelines: ["Files containing NUL go to native read without a Hashline header."],
     parameters,
@@ -261,7 +269,7 @@ export function makeReadOverride(
         throwIfCancelled(signal);
         const start = params.offset ?? DEFAULT_OFFSET;
         const limit = params.limit ?? defaultLimit;
-        const plain = anchored === false;
+        const plain = !anchored;
         const formatRow = plain
           ? (_line: number, content: string) => displayCarriageReturns(content)
           : createAnchorFormatter(hashLen).row;

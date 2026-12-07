@@ -39,7 +39,7 @@ for (const condition of ["permission denied", "symlink loop"] as const) {
     await assert.rejects(stat(path), { code });
     const tool = makeGrepOverride(directory, DEFAULT_CONFIG);
     await expectToolFailure(
-      callTool(tool, { path, pattern: "needle", literal: true, ignoreCase: false }),
+      callTool(tool, { path, pattern: "needle", literal: true, anchors: true, ignoreCase: false }),
       "FILESYSTEM_ERROR",
       (report) => {
         assert.doesNotMatch(report.message ?? "", /Path not found/);

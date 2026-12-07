@@ -55,14 +55,24 @@ test("session hook changes checked arguments → execute accepts valid edits and
     sent = true;
     return responseStream(model, {
       content: [
-        { type: "toolCall", id: "valid", name: "read", arguments: { path: "original.txt" } },
+        {
+          type: "toolCall",
+          id: "valid",
+          name: "read",
+          arguments: { path: "original.txt", anchors: true },
+        },
         {
           type: "toolCall",
           id: "sparse",
           name: "grep",
-          arguments: { pattern: ["first"], literal: false },
+          arguments: { pattern: ["first"], literal: false, anchors: true },
         },
-        { type: "toolCall", id: "shape", name: "read", arguments: { path: "original.txt" } },
+        {
+          type: "toolCall",
+          id: "shape",
+          name: "read",
+          arguments: { path: "original.txt", anchors: true },
+        },
         {
           type: "toolCall",
           id: "semantic",

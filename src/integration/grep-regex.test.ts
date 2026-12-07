@@ -232,6 +232,7 @@ test("regex and case modes across line endings → real grep agrees with native 
               path,
               pattern: [...scenario.patterns],
               literal: false,
+              anchors: true,
               ignoreCase: scenario.ignoreCase,
               multiline,
             });
@@ -263,7 +264,13 @@ test("malformed UTF-8 → character classes match replacement characters in the 
     "a[\\u0001-\\uD7FF\\uE000-\\uFFFF]b",
     "(?=a)a[\\u0001-\\uD7FF\\uE000-\\uFFFF]b",
   ]) {
-    const result = await callTool(tool, { path, pattern, literal: false, ignoreCase: false });
+    const result = await callTool(tool, {
+      path,
+      pattern,
+      literal: false,
+      anchors: true,
+      ignoreCase: false,
+    });
     assert.equal(result.isError, undefined);
     assert.equal(grepCounts(result).matches, 2);
     const body = result.content[0];
@@ -284,6 +291,7 @@ test("backreference regression: a capture spanning mixed line endings → matche
       path,
       pattern: "(a\\n)\\1",
       literal: false,
+      anchors: true,
       multiline: true,
       ignoreCase: false,
     });
@@ -304,6 +312,7 @@ test("backreference regression: ignoreCase with an ASCII capture → does not ma
       path,
       pattern: "(k)\\1",
       literal: false,
+      anchors: true,
       ignoreCase: true,
     });
     assert.equal(result.isError, undefined, JSON.stringify(result));
@@ -341,6 +350,7 @@ test("zero-maximum quantifiers → real grep matches the active capture", async 
           path,
           pattern,
           literal: false,
+          anchors: true,
           multiline,
           ignoreCase,
         });
@@ -368,7 +378,13 @@ test("JS syntax boundary → executes constructs requiring JS", async (t) => {
     "(?<=(a))b\\1",
   ]) {
     await t.test(pattern, async () => {
-      const result = await callTool(tool, { path, pattern, literal: false, ignoreCase: false });
+      const result = await callTool(tool, {
+        path,
+        pattern,
+        literal: false,
+        anchors: true,
+        ignoreCase: false,
+      });
       assert.equal(result.isError, undefined, JSON.stringify(reportOf(result, "grep")));
       assert.equal(
         grepCounts(result).matches,
@@ -398,6 +414,7 @@ test("zero-width assertions at LF and CRLF boundaries → match only empty physi
         path,
         pattern,
         literal: false,
+        anchors: true,
         ignoreCase: false,
         multiline,
       });

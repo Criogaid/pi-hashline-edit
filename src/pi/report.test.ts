@@ -311,7 +311,10 @@ test("native path errors → classify fixed messages and state the missing path 
 test("mutation publication → recovery reflects whether the change was saved", () => {
   for (const [publication, expected] of [
     ["NOT_PUBLISHED", undefined],
-    ["PUBLISHED", "The change is saved; do not repeat it. Read the file before further edits."],
+    [
+      "PUBLISHED",
+      "The change is saved; do not repeat it. Read the file with anchors: true before further edits.",
+    ],
     [
       "UNKNOWN",
       "The change may or may not be saved. Read the file, and repeat the change only if it is missing.",

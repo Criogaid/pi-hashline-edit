@@ -91,20 +91,14 @@ test("registered tools with or without Fusion → expose prompt rules and conver
         await t.test(`${tool.name}/Fusion ${actionFusion} → supports strict sampling`, () => {
           assert.deepEqual(tool.constrainedSampling, STRICT_SAMPLING);
           const strict = makeStrictJsonSchema(tool.parameters);
-          if (tool.name === "read") {
-            assert.match(tool.description, /LINE#HASH§content anchors/);
+          if (tool.name === "read" || tool.name === "grep") {
+            assert.match(tool.description, /LINE#HASH/);
             assert.partialDeepStrictEqual(tool.parameters, {
-              required: ["path"],
-              properties: {
-                anchors: {
-                  type: "boolean",
-                  description:
-                    "false returns the lines as they are in the file, with no header or LINE#HASH§ prefixes, for text you will read or parse but not edit; about a third fewer tokens (default true).",
-                },
-              },
+              required: ["anchors"],
+              properties: { anchors: { type: "boolean" } },
             });
             assert.partialDeepStrictEqual(strict, {
-              properties: { anchors: { anyOf: [{ type: "boolean" }, { type: "null" }] } },
+              properties: { anchors: { type: "boolean" } },
             });
           }
           if (tool.name === "edit") {
@@ -292,6 +286,7 @@ test("mutation cards use Fusion by default and explicit false removes command su
     );
     const grep = tools.find((tool) => tool.name === "grep");
     assert.deepEqual(Object.keys(grep.parameters.properties).sort(), [
+      "anchors",
       "context",
       "glob",
       "ignoreCase",
@@ -309,7 +304,7 @@ test("mutation cards use Fusion by default and explicit false removes command su
     );
     assert.doesNotMatch(grep.parameters.properties.ignoreCase.description, /flag/);
     await assert.rejects(
-      callTool(grep, { pattern: "needle", literal: true, unexpected: true }),
+      callTool(grep, { pattern: "needle", literal: true, anchors: true, unexpected: true }),
       rejectsArgument("unexpected", /not allowed/),
     );
     for (const tool of tools.filter((tool) => ["edit", "replace", "write"].includes(tool.name))) {
@@ -618,7 +613,10 @@ test("loaded configuration controls hash length and recovery radius", async () =
         JSON.stringify({ hashlineEdit: { hashLen, shiftRadius } }),
       );
       const config = loadConfig(dir);
-      const read = await call(makeReadOverride(dir, config), { path: "configured.txt" });
+      const read = await call(makeReadOverride(dir, config), {
+        path: "configured.txt",
+        anchors: true,
+      });
       assert.equal(anchorLine(read.content[0].text, 1).split("#")[1].length, hashLen);
       await expectToolFailure(
         call(makeEditOverride(dir, config), {
@@ -646,15 +644,15 @@ test("configured read defaults bound omitted limits and returned bytes", async (
     assert.ok(typeof description === "string");
     assert.match(description, /default 2\)/);
     await writeFile(join(dir, "short.txt"), "a\nb\nc\n");
-    const paged = await call(read, { path: "short.txt" });
+    const paged = await call(read, { path: "short.txt", anchors: true });
     assert.equal(reportOf(paged, "read")?.nextOffset, 3);
     assert.match(reportOf(paged, "read")?.next ?? "", /offset.*nextOffset/);
     assert.match(paged.content[0].text, /^2#[0-9A-Z]+§b$/m);
     assert.doesNotMatch(paged.content[0].text, /^3#/m);
-    const explicit = await call(read, { path: "short.txt", limit: 3 });
+    const explicit = await call(read, { path: "short.txt", anchors: true, limit: 3 });
     assert.match(explicit.content[0].text, /^3#[0-9A-Z]+§c$/m);
     await writeFile(join(dir, "wide.txt"), `${"x".repeat(2048)}\n`);
-    const wide = await call(read, { path: "wide.txt" });
+    const wide = await call(read, { path: "wide.txt", anchors: true });
     assert.equal(reportOf(wide, "read")?.lineTooLong, formatByteSize(1024));
     assert.doesNotMatch(wide.content[0].text, /^\d+#/m);
   }));

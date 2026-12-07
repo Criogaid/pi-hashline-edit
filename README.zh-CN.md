@@ -45,7 +45,7 @@ pi install npm:@criogaid/pi-hashline-edit
 
 ## 用法
 
-Pi 的模型会自动使用这些工具。`read` 返回带锚点的行：
+Pi 的模型会自动使用这些工具。调用 `read` 时传入 `anchors: true` 即可获得用于编辑的行锚点。
 
 ```text
 greet.ts · 3 lines
@@ -73,8 +73,8 @@ greet.ts · 3 lines
 
 | 工具 | 作用 |
 | --- | --- |
-| `read` | 显示带锚点的 UTF-8 文本，首行是标题，按模型的输出预算分页；CRLF 显示为 LF，独立的回车符显示为 `␍`。对不打算编辑的文件传 `anchors: false` 时只返回各行，没有标题和行前缀，token 约少三分之一。图片和含 NUL 字节的文件交给 Pi 内置的 read，不添加 Hashline 标题。 |
-| `grep` | 用 JavaScript 正则或字面文本搜索文件和目录，按遍历顺序返回带锚点的匹配行、文件路径或计数，设了 limit 时保留该顺序下的前若干条匹配。搜索目录时遵守忽略规则（正向 `glob` 匹配到的文件和目录除外），并跳过 `.git` 和链接目录，在 `path` 指定的目录之下也是如此；在 `path` 中直接指定被忽略的文件或这些目录本身时会搜索它。 |
+| `read` | 读取 UTF-8 文本，按模型的输出预算分页。`anchors: true` 添加标题和编辑锚点。`anchors: false` 只返回各行，token 约少三分之一。CRLF 显示为 LF，独立的回车符显示为 `␍`。图片和含 NUL 字节的文件交给 Pi 内置的 `read`，不添加 Hashline 标题。 |
+| `grep` | 用 JavaScript 正则或字面文本搜索文件和目录。默认的 `content` 模式保留文件标题和行号，`anchors: true` 给有效 UTF-8 行添加编辑锚点，`anchors: false` 返回普通带行号的文本。`files` 和 `count` 分别返回路径和计数。设了 limit 时保留遍历顺序中的前若干条匹配。搜索目录时遵守忽略规则，正向 `glob` 匹配到的文件和目录除外。目录搜索会跳过 `.git` 和链接目录，在 `path` 指定的目录之下也是如此。在 `path` 中直接指定被忽略的文件或这些目录本身即可搜索它。 |
 | `edit` | 按锚点替换、插入或删除整行。一次调用中的所有操作基于同一份快照，要么全部生效，要么全部不生效。 |
 | `replace` | 在单个文件内批量执行字面或正则替换。每条规则都必须有匹配，匹配区域重叠时整批拒绝。 |
 | `write` | 新建文件（`mode: "create"`）或覆盖文件（`mode: "overwrite"`），内容原样写入，缺失的父目录会一并创建。 |
@@ -120,6 +120,8 @@ grep 卡片以转义形式显示文件路径和计数行中的终端控制字符
 ### 参数
 
 模型能看到每个工具完整的参数 schema，定义位于 [`src/pi/`](src/pi/) 下的各工具文件。
+
+`read` 和 `grep` 都要求显式传入 JSON 布尔值 `anchors`。
 
 在提供方支持时，所有工具都请求约束采样（Pi 的 `constrainedSampling`：提供方把模型输出限制在工具的 strict JSON schema 内），模型因此无法写出 schema 未声明的字段或取值，也无法超出 edit 的操作数上限。这时调用中没用到的可选字段都写 `null`，edit 每个操作里其 `action` 用不到的字段也一样。出于同一原因，grep 的 `pattern`、`path` 和 `glob` 只接受数组；在其他提供方上，Pi 会把单个字符串包成数组。
 

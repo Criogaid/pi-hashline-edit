@@ -104,7 +104,7 @@ test("file tools share Pi-style URL and @ path resolution", async () => {
     );
     const read = await callTool(
       makeReadOverride(dir, DEFAULT_CONFIG),
-      { path: url },
+      { path: url, anchors: true },
       { toolCallId: "read", ctx },
     );
     if (read.content[0]?.type !== "text") throw new Error("Expected a text read result");
@@ -126,7 +126,7 @@ test("file tools share Pi-style URL and @ path resolution", async () => {
     );
     const matches = await callTool(
       makeGrepOverride(dir, DEFAULT_CONFIG),
-      { path: `@${url}`, pattern: "edited", literal: true },
+      { path: `@${url}`, pattern: "edited", literal: true, anchors: true },
       { toolCallId: "grep" },
     );
     assert.equal(matches.content[0].type, "text");

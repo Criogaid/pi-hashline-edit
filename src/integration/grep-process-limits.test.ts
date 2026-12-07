@@ -30,6 +30,7 @@ for (const input of ["explicit paths", "globs"] as const) {
         ...args,
         pattern: ["needle"],
         literal: true,
+        anchors: true,
       }),
       "RIPGREP_FAILED",
       (report) => assert.equal(report.cause?.code, "ENAMETOOLONG"),
@@ -48,6 +49,7 @@ test("many short grep patterns exceed the Windows command line → retain native
   const result = await callTool(makeGrepOverride(directory, DEFAULT_CONFIG), {
     pattern,
     literal: true,
+    anchors: true,
     ignoreCase: false,
   });
   assert.equal(result.isError, undefined, JSON.stringify(reportOf(result, "grep")));
@@ -75,6 +77,7 @@ for (const multiline of [false, true]) {
       glob,
       pattern,
       literal: true,
+      anchors: true,
       ignoreCase: false,
       multiline,
     });
@@ -103,6 +106,7 @@ test("multiline prefilter exceeds the rg pattern budget → scan all files and r
               (start) => `[${String.fromCodePoint(start)}-${String.fromCodePoint(start + 63)}]{64}`,
             ),
           literal: false,
+          anchors: true,
           multiline: true,
           ignoreCase: false,
         });
@@ -115,6 +119,7 @@ test("multiline prefilter exceeds the rg pattern budget → scan all files and r
     path: [directory],
     pattern: ["needle"],
     literal: true,
+    anchors: true,
     multiline: true,
   });
   assert.equal(literal.isError, undefined);

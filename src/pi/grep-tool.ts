@@ -36,6 +36,7 @@ import { reportResult, runTool, type ReportDetails } from "./report.ts";
 import { SCRIPT_OUTPUT_SCHEMAS } from "./report-schema.ts";
 import type { HashlineEditConfig, ToolEnvironment } from "./config.ts";
 import {
+  checkRawAnchors,
   checkRegexArguments,
   createArgumentBoundary,
   noArgumentProduct,
@@ -48,8 +49,7 @@ const nonEmptyStrings = (description: string) =>
 
 /** What each output mode returns; argument diagnostics list these beside the values. */
 const OUTPUT_MODE_MEANING: Record<GrepOutputMode, string> = {
-  content:
-    "Default. Matches and context, with anchors for valid UTF-8 or plain previews otherwise.",
+  content: "Default. Matches and context, formatted according to anchors and the file encoding.",
   files: "Paths of the files with a match; use it when only paths are needed.",
   count: "Matching lines per file and in total; use it when only counts are needed.",
 };
@@ -74,6 +74,10 @@ function createGrepSchema({ defaultLimit, defaultContext }: HashlineEditConfig["
       literal: Type.Boolean({
         description:
           "true: match the text exactly, including regex punctuation; use it for names, paths, and code snippets. false: JavaScript regex, where foo(0) matches foo0; use it only for an intentional regex.",
+      }),
+      anchors: Type.Boolean({
+        description:
+          "In content output, true adds LINE#HASH edit anchors for valid UTF-8 and false shows numbered match and context lines without checksums. Files and count output use paths and counts.",
       }),
       ignoreCase: Type.Optional(
         Type.Boolean({
@@ -127,14 +131,20 @@ function checkGrepArguments(args: unknown, report: ReportArgumentIssue) {
 export function makeGrepOverride({ cwd, config, budgets }: ToolEnvironment) {
   const { hashLen } = config;
   const grepSchema = createGrepSchema(config.grep);
-  const boundary = createArgumentBoundary(grepSchema, cwd, budgets, checkGrepArguments);
+  const boundary = createArgumentBoundary(
+    grepSchema,
+    cwd,
+    budgets,
+    checkGrepArguments,
+    checkRawAnchors,
+  );
   const defaultPaths = [{ absolutePath: resolve(cwd), spelling: "." }];
 
   return {
     name: "grep" as const,
     label: "grep",
     description:
-      "Search file contents. Content mode returns LINE#HASH edit anchors for valid UTF-8 and plain line numbers without anchors otherwise; files/count modes return paths or matching-line counts. NUL-containing files are skipped. Directory searches respect ignore rules except for files and directories a positive glob matches, and skip .git and linked directories, even beneath a directory named in path; to search an ignored file or one of those directories, name it itself in path. Use this tool instead of running rg or grep in a shell to search files.",
+      "Search file contents. In content mode, set anchors to true for LINE#HASH edit anchors on valid UTF-8 or false for plain numbered rows. Invalid UTF-8 has plain previews. Files/count modes return paths or matching-line counts. NUL-containing files are skipped. Directory searches respect ignore rules except for files and directories a positive glob matches, and skip .git and linked directories, even beneath a directory named in path; to search an ignored file or one of those directories, name it itself in path. Use this tool instead of running rg or grep in a shell to search files.",
     promptSnippet: "Search file contents",
     promptGuidelines: [
       "When you need several independent searches, send them as separate grep calls in one response; they run in parallel.",
@@ -215,7 +225,7 @@ export function makeGrepOverride({ cwd, config, budgets }: ToolEnvironment) {
           search,
           outputMode,
           context: params.context ?? config.grep.defaultContext,
-          anchors: createAnchorFormatter(hashLen),
+          anchors: params.anchors ? createAnchorFormatter(hashLen) : undefined,
           signal,
           // Each stage returns its warnings in order; the report states them in stage order.
           warnings: [...admitted.warnings, ...searchWarnings],

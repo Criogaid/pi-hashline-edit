@@ -47,7 +47,7 @@ for (const { tool, args, afterValidation, field } of [
   },
   {
     tool: grep,
-    args: { pattern: ["text"], literal: true },
+    args: { pattern: ["text"], literal: true, anchors: true },
     afterValidation: {
       path: Object.assign(["."], { "01": 0 }),
       glob: Object.assign(["*"], { flatMap: 0 }),
@@ -64,7 +64,7 @@ for (const { tool, args, afterValidation, field } of [
   },
   {
     tool: read,
-    args: { path },
+    args: { path, anchors: true },
     afterValidation: { path: Object.assign([path], { flatMap: 0 }) },
     field: "path.flatMap",
   },
@@ -98,7 +98,12 @@ test("hook replaces steps with a well-formed singleton → reports the steps typ
 });
 
 test("nested call supplies a named array property → rejects it before preparation reads the array", async () => {
-  const args = { pattern: ["text"], literal: true, path: Object.assign(["."], { flatMap: 0 }) };
+  const args = {
+    anchors: true,
+    pattern: ["text"],
+    literal: true,
+    path: Object.assign(["."], { flatMap: 0 }),
+  };
   await assert.rejects(callTool(grep, args), (error: unknown) => {
     const report = argumentError(error);
     assert.equal(report.error, "INVALID_ARGUMENTS");

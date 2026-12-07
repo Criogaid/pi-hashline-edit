@@ -13,7 +13,7 @@ import { COMMON_RG_ARGS, runRgLines, runRgPaths, type CandidateLines } from "../
 import { searchText } from "../core/search.ts";
 import { callTool } from "../pi/tool-call.testing.ts";
 
-const query = { pattern: "^..$", literal: false, ignoreCase: false };
+const query = { pattern: "^..$", literal: false, anchors: true, ignoreCase: false };
 
 test("JS grep: rg discovery retains ignore, hidden, glob, and binary rules", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "hl-grep-js-scope-"));
@@ -81,7 +81,7 @@ test("JS grep: malformed UTF-8 matches the preview text without editable anchors
   const path = join(directory, "invalid.txt");
   await writeFile(path, Buffer.from([0x61, 0xff, 0x62, 0x0a]));
   const tool = makeGrepOverride(directory, DEFAULT_CONFIG);
-  const result = await callTool(tool, { path, pattern: "a.b", literal: false });
+  const result = await callTool(tool, { path, pattern: "a.b", literal: false, anchors: true });
   assert.equal(result.isError, undefined, JSON.stringify(reportOf(result, "grep")));
   assert.equal(grepCounts(result).matches, 1);
   assert.equal(reportOf(result, "grep")?.invalidUtf8?.length, 1);
@@ -108,7 +108,13 @@ test("line length at the limit → only LF and CRLF terminators are excluded", a
     ["", "a\r\n", false],
   ] as const) {
     await writeFile(path, Buffer.concat([Buffer.from(leading), body, Buffer.from(ending)]));
-    const result = await callTool(tool, { path, pattern: "a", literal: true, outputMode: "count" });
+    const result = await callTool(tool, {
+      path,
+      pattern: "a",
+      literal: true,
+      anchors: true,
+      outputMode: "count",
+    });
     if (accepted) {
       assert.equal(result.isError, undefined, JSON.stringify(reportOf(result, "grep")));
       assert.equal(grepCounts(result).matches, 1);
@@ -137,6 +143,7 @@ test("oversized line or multiline input → explicit incomplete-search diagnosti
               path: includeGood ? [path, good] : path,
               pattern: "a",
               literal: true,
+              anchors: true,
               multiline,
             });
             const diagnostics = reportOf(result, "grep")?.diagnostics ?? "";
@@ -217,6 +224,7 @@ test("real rg candidates → include every JS row and preserve confirmed output 
           ignoreCase,
           multiline,
           literal: false,
+          anchors: true,
           outputMode,
         };
         const actual = await callTool(filtered, params);
@@ -263,7 +271,13 @@ test("NUL past a search limit → skips oversized line and multiline files witho
     await writeFile(path, bytes);
     for (const multiline of [false, true]) {
       await t.test(`multiline=${multiline}, NUL=${hasNul}`, async () => {
-        const result = await callTool(tool, { path, pattern: "a", literal: true, multiline });
+        const result = await callTool(tool, {
+          path,
+          pattern: "a",
+          literal: true,
+          anchors: true,
+          multiline,
+        });
         const report = reportOf(result, "grep");
         if (hasNul) {
           assert.equal(result.isError, undefined, JSON.stringify(report));

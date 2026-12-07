@@ -34,6 +34,7 @@ test("repeated all-file candidates → count each file once toward the scan budg
     path: [...Array<string>(repeats).fill(padding), fixture],
     pattern: ".",
     literal: false,
+    anchors: true,
     multiline: true,
     outputMode: "files",
   });
@@ -96,6 +97,7 @@ test("all-file candidates reach the scan budget exactly → stop before the next
         path: directory,
         pattern: "[^x\\s]{3}\\s",
         literal: false,
+        anchors: true,
         multiline: true,
       });
       assert.equal(stopped, true);
@@ -160,6 +162,7 @@ test("scan budget stops listing before the match limit → report only the match
     path: ["."],
     pattern: ["."],
     literal: false,
+    anchors: true,
     multiline: true,
     limit: 1,
     outputMode: "files",

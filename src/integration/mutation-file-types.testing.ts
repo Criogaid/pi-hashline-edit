@@ -14,7 +14,7 @@ const [directory, kind] = process.argv.slice(2);
 assert.ok(directory);
 if (kind === "read") {
   await expectToolFailure(
-    callTool(makeReadOverride(directory, DEFAULT_CONFIG), { path: "pipe" }),
+    callTool(makeReadOverride(directory, DEFAULT_CONFIG), { path: "pipe", anchors: true }),
     "NOT_REGULAR_FILE",
   );
 } else {

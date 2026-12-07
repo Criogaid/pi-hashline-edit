@@ -29,20 +29,25 @@ test("read and line-based grep retain anchors on LF and CRLF files over 100 MiB"
       } finally {
         await handle.close();
       }
-      const first: any = await call(read, { path, limit: 1 });
+      const first: any = await call(read, { path, anchors: true, limit: 1 });
       assert.match(first.content[0].text, /103426 lines/);
       assert.ok(
         first.content[0].text.includes(
           `1#${computeLineHash(1, "needle", 4)}${ROW_SEPARATOR}needle`,
         ),
       );
-      const last: any = await call(read, { path, offset: 103426, limit: 1 });
+      const last: any = await call(read, { path, anchors: true, offset: 103426, limit: 1 });
       assert.ok(
         last.content[0].text.includes(
           `103426#${computeLineHash(103426, "tail", 4)}${ROW_SEPARATOR}tail`,
         ),
       );
-      const result: any = await call(grep, { path, pattern: "needle", literal: true });
+      const result: any = await call(grep, {
+        path,
+        pattern: "needle",
+        literal: true,
+        anchors: true,
+      });
       assert.ok(
         result.content[0].text.includes(
           `1#${computeLineHash(1, "needle", 4)}${ROW_SEPARATOR}needle`,
@@ -53,6 +58,7 @@ test("read and line-based grep retain anchors on LF and CRLF files over 100 MiB"
         path,
         pattern: "(?<=ta)il",
         literal: false,
+        anchors: true,
       });
       assert.equal(tail.isError, undefined);
       const body = tail.content[0];
@@ -76,6 +82,7 @@ test("CRLF snapshots normalize terminators split across read chunks and preserve
       path,
       pattern: ["needle", "standalone\r"],
       literal: true,
+      anchors: true,
     });
     assert.ok(
       result.content[0].text.includes(`2#${computeLineHash(2, "needle", 4)}${ROW_SEPARATOR}needle`),

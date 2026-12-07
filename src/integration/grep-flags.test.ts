@@ -50,6 +50,7 @@ test("grep case options → preserve native matching through the real search pip
         path,
         pattern: scenario.pattern,
         literal: false,
+        anchors: true,
         ...(scenario.ignoreCase === undefined ? {} : { ignoreCase: scenario.ignoreCase }),
       });
       assert.equal(result.isError, undefined, JSON.stringify(reportOf(result, "grep")));
@@ -70,7 +71,7 @@ test("valid V8 patterns exceeding translator parser depth → still execute", as
   const pattern = `${"(?:".repeat(3_000)}A${")".repeat(3_000)}`;
   assert.equal(new RegExp(pattern).test("A"), true);
   const tool = makeGrepOverride(directory, DEFAULT_CONFIG);
-  const result = await callTool(tool, { path, pattern, literal: false });
+  const result = await callTool(tool, { path, pattern, literal: false, anchors: true });
   assert.equal(result.isError, undefined, JSON.stringify(reportOf(result, "grep")));
   assert.equal(grepCounts(result).matches, 1);
 });

@@ -51,6 +51,7 @@ test("repeated real-rg query with increasing limits → stable traversal order a
             path: roots.map((root) => join(dir, root)),
             pattern: "needle",
             literal: true,
+            anchors: true,
             multiline,
             limit,
           };

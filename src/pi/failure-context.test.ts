@@ -297,7 +297,7 @@ test("multiple unresolved anchors and candidate context → one recovery survive
     assert.equal(report.error, "ANCHOR_MISMATCH");
     assert.equal(
       report.next,
-      "Confirm a candidate or observed anchor is the intended target before reusing it; otherwise use read or grep.",
+      "Confirm a candidate or observed anchor is the intended target before reusing it. Otherwise use read or grep with anchors: true.",
     );
     const { next, ...facts } = report;
     assert.equal(renderReport(report).split(next!).length - 1, 1);

@@ -58,8 +58,14 @@ test("installed extension completes file, worker, and command operations", {
         mode: "create",
         then_run: { command: "node check.mjs", timeout: 5 },
       }),
-    () => call("read", "read", { path: "fixture.txt" }),
-    () => call("grep", "grep", { path: "fixture.txt", pattern: "before", literal: true }),
+    () => call("read", "read", { path: "fixture.txt", anchors: true }),
+    () =>
+      call("grep", "grep", {
+        path: "fixture.txt",
+        pattern: "before",
+        literal: true,
+        anchors: true,
+      }),
     () => {
       assert.equal(anchor("grep"), anchor("read"));
       return call("edit", "edit", {
@@ -106,7 +112,7 @@ test("installed extension argument failures → precise independent issues and h
   const cases = [
     {
       name: "grep",
-      args: { pattern: "text", literal: true, outputMode: "rows" },
+      args: { pattern: "text", literal: true, anchors: true, outputMode: "rows" },
       fields: ["outputMode"],
     },
     {
@@ -128,7 +134,7 @@ test("installed extension argument failures → precise independent issues and h
     },
     {
       name: "grep",
-      args: { pattern: "(", literal: false, outputMode: "rows", context: null },
+      args: { pattern: "(", literal: false, anchors: true, outputMode: "rows", context: null },
       fields: ["pattern[0]", "outputMode"],
     },
     {
@@ -141,7 +147,7 @@ test("installed extension argument failures → precise independent issues and h
     },
     {
       name: "read",
-      args: { path: "diagnostic.txt", offset: -1, limit: 0 },
+      args: { path: "diagnostic.txt", anchors: true, offset: -1, limit: 0 },
       fields: ["offset", "limit"],
     },
     {
@@ -159,10 +165,15 @@ test("installed extension argument failures → precise independent issues and h
       args: { path: "diagnostic.txt", content: 42, mode: "create", then_run: null },
       fields: [],
     },
-    { name: "read", args: { path: "diagnostic.txt", offset: "1", limit: null }, fields: [] },
+    {
+      name: "read",
+      args: { path: "diagnostic.txt", anchors: true, offset: "1", limit: null },
+      fields: [],
+    },
     {
       name: "grep",
       args: {
+        anchors: true,
         path: "diagnostic.txt",
         pattern: "42",
         literal: "true",

@@ -73,24 +73,32 @@ test("model capacity changes → read and grep grow and shrink without re-regist
   assert.ok(tool);
   const ctx = session.extensionRunner.createToolContext("read-budget", undefined);
   await session.setModel({ ...model, id: "small", contextWindow: 65_536 });
-  const small = await callTool(tool, { path }, { ctx });
+  const small = await callTool(tool, { path, anchors: true }, { ctx });
   const smallReport = reportOf(small, "read");
   assert.ok(smallReport?.lineTooLong);
   await session.setModel({ ...model, id: "large", contextWindow: 1_048_576 });
-  const large = await callTool(tool, { path }, { ctx });
+  const large = await callTool(tool, { path, anchors: true }, { ctx });
   const largeReport = reportOf(large, "read");
   assert.ok(largeReport);
   assert.equal(largeReport.lineTooLong, undefined);
   assert.equal(large.content[0].type, "text");
   assert.ok(large.content[0].text.includes(text));
   await session.setModel({ ...model, id: "small", contextWindow: 65_536 });
-  const smallAgain = await callTool(tool, { path }, { ctx });
+  const smallAgain = await callTool(tool, { path, anchors: true }, { ctx });
   assert.equal(reportOf(smallAgain, "read")?.lineTooLong, smallReport?.lineTooLong);
   const grep = session.getToolDefinition("grep");
   assert.ok(grep);
-  const smallSearch = await callTool(grep, { path, pattern: "中文", literal: true }, { ctx });
+  const smallSearch = await callTool(
+    grep,
+    { path, pattern: "中文", literal: true, anchors: true },
+    { ctx },
+  );
   await session.setModel({ ...model, id: "large", contextWindow: 1_048_576 });
-  const largeSearch = await callTool(grep, { path, pattern: "中文", literal: true }, { ctx });
+  const largeSearch = await callTool(
+    grep,
+    { path, pattern: "中文", literal: true, anchors: true },
+    { ctx },
+  );
   assert.equal(
     reportOf(smallSearch, "grep")?.linePreviewLimit,
     outputBudgetsFor(65_536).grepPreviewUnits,
@@ -170,7 +178,12 @@ test("headless SDK reload → tool results still use the selected model's budget
         ? {
             stopReason: "toolUse",
             content: [
-              { type: "toolCall", id: "read-after-reload", name: "read", arguments: { path } },
+              {
+                type: "toolCall",
+                id: "read-after-reload",
+                name: "read",
+                arguments: { path, anchors: true },
+              },
             ],
           }
         : { stopReason: "stop", content: [{ type: "text", text: "Done." }] },

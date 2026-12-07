@@ -38,7 +38,7 @@ test('grep receives flags: "i" → rejects INVALID_ARGUMENTS before searching', 
     runRgLines: discover,
   });
   await assert.rejects(
-    callTool(tool, { pattern: ["text"], literal: true, flags: "i" }),
+    callTool(tool, { anchors: true, pattern: ["text"], literal: true, flags: "i" }),
     (error: unknown) => {
       const report = argumentError(error);
       assert.equal(report.error, "INVALID_ARGUMENTS");
@@ -64,42 +64,42 @@ test("path spelling names no local path → rejects the exact path field", async
     {
       name: "malformed file URL in read",
       tool: read,
-      args: { path: invalidUrl },
+      args: { anchors: true, path: invalidUrl },
       field: "path",
       reason: "URI malformed",
     },
     {
       name: "malformed file URL in grep",
       tool: grep,
-      args: { path: [".", invalidUrl], pattern: ["text"], literal: true },
+      args: { anchors: true, path: [".", invalidUrl], pattern: ["text"], literal: true },
       field: "path[1]",
       reason: "URI malformed",
     },
     {
       name: "file URL decodes to NUL in read",
       tool: read,
-      args: { path: "file:///C:/x%00y" },
+      args: { anchors: true, path: "file:///C:/x%00y" },
       field: "path",
       reason: nulReason,
     },
     {
       name: "literal NUL in grep",
       tool: grep,
-      args: { path: [".", "x\0y"], pattern: ["text"], literal: true },
+      args: { anchors: true, path: [".", "x\0y"], pattern: ["text"], literal: true },
       field: "path[1]",
       reason: nulReason,
     },
     {
       name: "home expansion would discard a segment containing NUL",
       tool: read,
-      args: { path: "~/bad\u0000/../name" },
+      args: { anchors: true, path: "~/bad\u0000/../name" },
       field: "path",
       reason: nulReason,
     },
     {
       name: "file URL parsing would strip a trailing NUL",
       tool: read,
-      args: { path: `${fileUrl}\u0000` },
+      args: { anchors: true, path: `${fileUrl}\u0000` },
       field: "path",
       reason: nulReason,
     },
@@ -120,14 +120,14 @@ const cases = [
     name: "read",
     make: (cwd: string, _schedule: ReturnType<typeof createActionFusionScheduler>) =>
       makeReadOverride(cwd, DEFAULT_CONFIG),
-    args: { offset: -1, limit: 0 },
+    args: { anchors: true, offset: -1, limit: 0 },
     fields: ["offset", "limit"],
   },
   {
     name: "grep",
     make: (cwd: string, _schedule: ReturnType<typeof createActionFusionScheduler>) =>
       makeGrepOverride(cwd, DEFAULT_CONFIG),
-    args: { pattern: [], literal: true, limit: 0, context: -1 },
+    args: { anchors: true, pattern: [], literal: true, limit: 0, context: -1 },
     fields: ["pattern", "limit", "context"],
   },
   {
@@ -323,7 +323,7 @@ test("invalid regex pattern → explains literal recovery without changing the r
   const cases = [
     {
       tool: makeGrepOverride(cwd, DEFAULT_CONFIG),
-      args: (find: string, literal: boolean) => ({ pattern: [find], literal }),
+      args: (find: string, literal: boolean) => ({ anchors: true, pattern: [find], literal }),
       field: "pattern[0]",
     },
     {
@@ -565,6 +565,7 @@ test("null optional fields → grep applies defaults without filename filters", 
       discover(args, (file) => onFile(file, "all")),
   });
   const result = await callTool(tool, {
+    anchors: true,
     pattern: "x",
     literal: true,
     glob: null,
@@ -647,7 +648,11 @@ test("edit item is not an object → report the item type once", async () => {
 test("grep union value has one applicable type → report only its constraint", async () => {
   for (const pattern of ["", [], [""]]) {
     await assert.rejects(
-      callTool(makeGrepOverride(process.cwd(), DEFAULT_CONFIG), { pattern, literal: true }),
+      callTool(makeGrepOverride(process.cwd(), DEFAULT_CONFIG), {
+        anchors: true,
+        pattern,
+        literal: true,
+      }),
       (error: unknown) => {
         const result = argumentError(error);
         assert.equal(result.issues.length, 1);
@@ -663,6 +668,7 @@ test("unknown field names contain punctuation, numeric keys or newlines → quot
   for (const key of ["odd.\nfield/~", "0", "01", "a/b", "a~b", 'quote"field']) {
     await assert.rejects(
       callTool(makeReadOverride(process.cwd(), DEFAULT_CONFIG), {
+        anchors: true,
         path: "unused.txt",
         [key]: true,
       }),
@@ -705,7 +711,11 @@ test("one field violates independent constraints → combine its reasons without
     },
   );
   await assert.rejects(
-    callTool(makeReadOverride(process.cwd(), DEFAULT_CONFIG), { path: "unused.txt", offset: 0.5 }),
+    callTool(makeReadOverride(process.cwd(), DEFAULT_CONFIG), {
+      anchors: true,
+      path: "unused.txt",
+      offset: 0.5,
+    }),
     (error: unknown) => {
       const result = argumentError(error);
       assert.equal(result.issues.length, 1);
@@ -838,7 +848,7 @@ test("missing required parameter → fix states the parameter's role from its sc
     {
       name: "grep literal",
       tool: grep,
-      args: { pattern: "text" },
+      args: { anchors: true, pattern: "text" },
       field: "literal",
       verify: (fix: string) => assert.equal(fix, schemaProperties(grep).literal?.description),
     },
@@ -921,9 +931,14 @@ test("out-of-choice value → reason lists values and fix explains each choice",
       tool: makeGrepOverride(cwd, DEFAULT_CONFIG),
       field: "outputMode",
       values: ["unknown"],
-      args: (outputMode: unknown) => ({ pattern: "text", literal: true, outputMode }),
+      args: (outputMode: unknown) => ({
+        anchors: true,
+        pattern: "text",
+        literal: true,
+        outputMode,
+      }),
       choices: [
-        ["content", "Matches and context", "anchors", "plain previews"],
+        ["content", "Matches and context", "anchors", "file encoding"],
         ["files", "Paths of the files", "only paths"],
         ["count", "Matching lines per file", "total", "only counts"],
       ],
@@ -968,7 +983,7 @@ test("unknown field is supplied → fix lists only the flat object's accepted fi
     },
     {
       tool: grep,
-      args: { pattern: "text", literal: true, bogus: 1 },
+      args: { anchors: true, pattern: "text", literal: true, bogus: 1 },
       field: "bogus",
       fix: acceptedFields({ properties: schemaProperties(grep) }),
     },
@@ -1031,7 +1046,11 @@ test("two unknown fields in one object → the shared fix appears once", async (
 
 test("value has the wrong type → the reason carries no fix", async () => {
   await assert.rejects(
-    callTool(makeReadOverride(process.cwd(), DEFAULT_CONFIG), { path: "unused.txt", limit: "abc" }),
+    callTool(makeReadOverride(process.cwd(), DEFAULT_CONFIG), {
+      anchors: true,
+      path: "unused.txt",
+      limit: "abc",
+    }),
     (error: unknown) => {
       const result = argumentError(error);
       assert.equal(result.issues.length, 1);
@@ -1054,7 +1073,11 @@ test("20 unknown keys including a slash → bounded issues retain one accepted-f
     index === 0 ? "unknown/key" : `unknown${index}`,
   );
   await assert.rejects(
-    callTool(tool, { path: "unused.txt", ...Object.fromEntries(keys.map((key) => [key, true])) }),
+    callTool(tool, {
+      anchors: true,
+      path: "unused.txt",
+      ...Object.fromEntries(keys.map((key) => [key, true])),
+    }),
     (error: unknown) => {
       const result = argumentError(error);
       assert.equal(result.schemaLimited, true);
@@ -1086,4 +1109,39 @@ test("bounded additional-property diagnostics → preserve exact keys despite po
       return true;
     },
   );
+});
+
+test("read and grep require a strict anchors boolean before and after hooks", async () => {
+  const cwd = process.cwd();
+  const scenarios = [
+    { tool: makeReadOverride(cwd, DEFAULT_CONFIG), args: { path: "unused.txt" } },
+    ...["content", "files", "count"].map((outputMode) => ({
+      tool: makeGrepOverride(cwd, DEFAULT_CONFIG),
+      args: { pattern: ["text"], literal: true, outputMode },
+    })),
+  ];
+  for (const { tool, args } of scenarios) {
+    for (const invalid of [undefined, null, "false", "true", 0, 1]) {
+      const input = invalid === undefined ? args : { ...args, anchors: invalid };
+      await assert.rejects(callTool(tool, input), (error: unknown) => {
+        const { issues } = argumentError(error);
+        assert.deepEqual(
+          issues.map((issue) => issue.field),
+          ["anchors"],
+        );
+        return true;
+      });
+      await assert.rejects(
+        callTool(tool, { ...args, anchors: true }, { afterValidation: { anchors: invalid } }),
+        (error: unknown) => {
+          const { issues } = argumentError(error);
+          assert.deepEqual(
+            issues.map((issue) => issue.field),
+            ["anchors"],
+          );
+          return true;
+        },
+      );
+    }
+  }
 });

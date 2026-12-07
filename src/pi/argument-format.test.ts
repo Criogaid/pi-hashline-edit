@@ -19,8 +19,14 @@ test("all tools receive invalid arguments → return field diagnostics without a
       tool: makeEditOverride(cwd, DEFAULT_CONFIG),
       args: { path: "unused", steps: [{ action: "append", lines: [] }] },
     },
-    { tool: makeReadOverride(cwd, DEFAULT_CONFIG), args: { path: "unused", limit: 0 } },
-    { tool: makeGrepOverride(cwd, DEFAULT_CONFIG), args: { pattern: "", literal: true } },
+    {
+      tool: makeReadOverride(cwd, DEFAULT_CONFIG),
+      args: { path: "unused", anchors: true, limit: 0 },
+    },
+    {
+      tool: makeGrepOverride(cwd, DEFAULT_CONFIG),
+      args: { pattern: "", literal: true, anchors: true },
+    },
     { tool: makeWriteOverride(cwd), args: { path: "unused", content: "bad\0", mode: "create" } },
     {
       tool: makeReplaceTool(cwd, DEFAULT_CONFIG),
@@ -65,7 +71,12 @@ test("Pi prepares a singleton operation → semantic and schema paths resolve to
     },
   );
   await assert.rejects(
-    callTool(makeReadOverride(cwd, DEFAULT_CONFIG), { path: "unused", offset: "1", limit: 0 }),
+    callTool(makeReadOverride(cwd, DEFAULT_CONFIG), {
+      path: "unused",
+      anchors: true,
+      offset: "1",
+      limit: 0,
+    }),
     (error: unknown) => {
       const result = argumentError(error);
       assert.deepEqual(
@@ -122,7 +133,10 @@ test("a reason contains an oversized anchor → keep its cause and recovery inst
 });
 
 test("cyclic arguments → retain the field diagnostic", async () => {
-  const args: { path: string; self?: unknown } = { path: "unused" };
+  const args: { path: string; anchors: boolean; self?: unknown } = {
+    path: "unused",
+    anchors: true,
+  };
   args.self = args;
   await assert.rejects(callTool(makeReadOverride(cwd, DEFAULT_CONFIG), args), (error: unknown) => {
     const result = argumentError(error);
@@ -134,7 +148,11 @@ test("cyclic arguments → retain the field diagnostic", async () => {
 
 test("Pi cannot clone an argument → report the original cause in the same JSON envelope", async () => {
   await assert.rejects(
-    callTool(makeReadOverride(cwd, DEFAULT_CONFIG), { path: "unused", extra: () => undefined }),
+    callTool(makeReadOverride(cwd, DEFAULT_CONFIG), {
+      path: "unused",
+      anchors: true,
+      extra: () => undefined,
+    }),
     (error: unknown) => {
       const result = argumentError(error);
       assert.equal(result.issues[0].field, "$");
@@ -146,7 +164,11 @@ test("Pi cannot clone an argument → report the original cause in the same JSON
 
 test("a non-finite numeric argument → reports its field without JSON encoding the value", async () => {
   await assert.rejects(
-    callTool(makeReadOverride(cwd, DEFAULT_CONFIG), { path: "unused", limit: Infinity }),
+    callTool(makeReadOverride(cwd, DEFAULT_CONFIG), {
+      path: "unused",
+      anchors: true,
+      limit: Infinity,
+    }),
     (error: unknown) => {
       const result = argumentError(error);
       assert.equal(result.issues[0].field, "limit");
@@ -158,6 +180,7 @@ test("a non-finite numeric argument → reports its field without JSON encoding 
 test("a property path exceeds the JSON budget → omit the whole issue and keep another field", async () => {
   await assert.rejects(
     callTool(makeReadOverride(cwd, DEFAULT_CONFIG), {
+      anchors: true,
       path: "",
       ['"中🙂'.repeat(DEFAULT_OUTPUT_BUDGETS.blockBytes)]: true,
     }),
@@ -178,6 +201,7 @@ test("a property path exceeds the JSON budget → omit the whole issue and keep 
 test("a large valid argument → leaves the diagnostic budget for invalid fields", async () => {
   await assert.rejects(
     callTool(makeReadOverride(cwd, DEFAULT_CONFIG), {
+      anchors: true,
       path: '"中🙂'.repeat(DEFAULT_OUTPUT_BUDGETS.blockBytes),
       limit: 0,
     }),

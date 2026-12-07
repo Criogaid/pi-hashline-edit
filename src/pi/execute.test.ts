@@ -86,7 +86,7 @@ test("edit execute: a file without a final newline stays byte-exact", async () =
     // terminator must not turn into a new byte.
     const text = "guard\nold value\u2060";
     await writeFile(f, text);
-    await call(makeReadOverride(dir, DEFAULT_CONFIG), { path: "f.txt" });
+    await call(makeReadOverride(dir, DEFAULT_CONFIG), { path: "f.txt", anchors: true });
     const r: any = await call(makeEditOverride(dir, DEFAULT_CONFIG), {
       path: "f.txt",
       steps: [{ action: "replace", anchor: h(text, 2), lines: ["new value\u2060"] }],
@@ -101,7 +101,10 @@ test("edit execute: hashline round-trip (read → edit → file changed)", async
     const f = join(dir, "f.txt");
     const text = "a\nb\nc\n";
     await writeFile(f, text);
-    const read = await call(makeReadOverride(dir, DEFAULT_CONFIG), { path: "f.txt" });
+    const read = await call(makeReadOverride(dir, DEFAULT_CONFIG), {
+      path: "f.txt",
+      anchors: true,
+    });
     const r: any = await call(makeEditOverride(dir, DEFAULT_CONFIG), {
       path: "f.txt",
       steps: [{ action: "replace", anchor: anchorLine(read.content[0].text, 2), lines: ["B"] }],
@@ -121,6 +124,7 @@ test("successful mutation → returns one report without anchor payload", async 
           const after = "new\n".repeat(count);
           await writeFile(join(dir, path), before);
           const inspection = await callTool(makeReadOverride(dir, DEFAULT_CONFIG), {
+            anchors: true,
             path,
             limit: count,
           });
@@ -217,7 +221,10 @@ test("unresolved observations require target confirmation before retrying a move
     const failure = report.failures?.[0];
     assert.ok(failure && "observed" in failure);
     assert.match(failure.observed, /^5#[0-9A-Z]+§changed$/);
-    const read = await call(makeReadOverride(dir, DEFAULT_CONFIG), { path: "recover.txt" });
+    const read = await call(makeReadOverride(dir, DEFAULT_CONFIG), {
+      path: "recover.txt",
+      anchors: true,
+    });
     const retryAnchor = anchorLine(read.content[0].text, 7);
     await call(edit, {
       path: "recover.txt",
@@ -235,7 +242,7 @@ test("edit execute: delete op", async () => {
     const f = join(dir, "f.txt");
     const text = "a\nb\nc\n";
     await writeFile(f, text);
-    await call(makeReadOverride(dir, DEFAULT_CONFIG), { path: "f.txt" });
+    await call(makeReadOverride(dir, DEFAULT_CONFIG), { path: "f.txt", anchors: true });
     const r: any = await call(makeEditOverride(dir, DEFAULT_CONFIG), {
       path: "f.txt",
       steps: [{ action: "delete", anchor: h(text, 2) }],
@@ -451,7 +458,10 @@ test("copied string anchors validate and replace an inclusive range", async () =
   withDir(async (dir) => {
     const original = "a\nb\nc\nd\n";
     await writeFile(join(dir, "range.txt"), original);
-    const read = await call(makeReadOverride(dir, DEFAULT_CONFIG), { path: "range.txt" });
+    const read = await call(makeReadOverride(dir, DEFAULT_CONFIG), {
+      path: "range.txt",
+      anchors: true,
+    });
     const edit = makeEditOverride(dir, DEFAULT_CONFIG);
     const args = validateToolArguments(edit as any, {
       type: "toolCall",
@@ -816,7 +826,7 @@ test("missing or directory targets → tools share path diagnostics without file
     ] as const) {
       const path = target.path;
       const cases = [
-        { tool: makeReadOverride(dir, DEFAULT_CONFIG), args: { path } },
+        { tool: makeReadOverride(dir, DEFAULT_CONFIG), args: { path, anchors: true } },
         {
           tool: makeEditOverride(dir, DEFAULT_CONFIG),
           args: { path, steps: [{ action: "append", lines: ["changed"] }] },
@@ -830,7 +840,7 @@ test("missing or directory targets → tools share path diagnostics without file
           ? [
               {
                 tool: makeGrepOverride(dir, DEFAULT_CONFIG),
-                args: { path: [path], pattern: ["old"], literal: true },
+                args: { path: [path], pattern: ["old"], literal: true, anchors: true },
               },
             ]
           : []),
@@ -865,7 +875,7 @@ test("text tools reject malformed UTF-8 and NUL bytes without rewriting source b
     const original = Buffer.from([0x61, 0x0a, 0xc3, 0x28, 0x0a]);
     await writeFile(target, original);
     for (const [tool, args] of [
-      [makeReadOverride(dir, DEFAULT_CONFIG), { path: "invalid-utf8.txt" }],
+      [makeReadOverride(dir, DEFAULT_CONFIG), { path: "invalid-utf8.txt", anchors: true }],
       [
         makeEditOverride(dir, DEFAULT_CONFIG),
         { path: "invalid-utf8.txt", steps: [{ action: "append", lines: ["x"] }] },
@@ -896,14 +906,17 @@ test("text tools reject malformed UTF-8 and NUL bytes without rewriting source b
     }
     assert.deepEqual(await readFile(nulTarget), nulOriginal);
 
-    const nativeRead: any = await call(makeReadOverride(dir, DEFAULT_CONFIG), { path: "nul.txt" });
+    const nativeRead: any = await call(makeReadOverride(dir, DEFAULT_CONFIG), {
+      path: "nul.txt",
+      anchors: true,
+    });
     assert.equal(nativeRead.content[0].text, "a\0b");
 
     const utf16Target = join(dir, "utf16.txt");
     await writeFile(utf16Target, Buffer.from([0xff, 0xfe, 0x49, 0x6c]));
     assert.equal(
       failureReport(
-        await call(makeReadOverride(dir, DEFAULT_CONFIG), { path: "utf16.txt" }),
+        await call(makeReadOverride(dir, DEFAULT_CONFIG), { path: "utf16.txt", anchors: true }),
         "read",
       ).error,
       "UNSUPPORTED_ENCODING",

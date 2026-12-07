@@ -402,7 +402,8 @@ test("target changes after publication → skips then_run and reports freshness 
       assert.equal(report?.freshness, state);
       assert.equal(report?.then_run?.status, "skipped");
       if (state === "missing") assert.equal(report?.next, undefined);
-      else assert.match(report?.next ?? "", /Read the file before further edits/);
+      else
+        assert.match(report?.next ?? "", /Read the file with anchors: true before further edits/);
       assert.equal(result.content.length, 1);
       if (state === "unknown") assert.ok(report?.freshnessError);
       if (state === "changed") assert.equal(await readFile(target, "utf8"), "external\n");

@@ -96,7 +96,7 @@ test("regex patterns → call rendering shows the pattern without trailing flags
   const { backend } = fakeBackend();
   const tool = makeMockGrep(process.cwd(), DEFAULT_CONFIG, backend);
   const rendered = tool.renderCall!(
-    { pattern: ["needle", "other"], literal: false, ignoreCase: true },
+    { pattern: ["needle", "other"], literal: false, anchors: true, ignoreCase: true },
     theme,
   )
     .render(120)
@@ -155,7 +155,12 @@ test("configured defaults → descriptions, limits, and context use registered v
         .split("\n")
         .filter((line) => /^\d+#/.test(line));
 
-    const defaults = await call(tool, { path: file, pattern: "needle", literal: true });
+    const defaults = await call(tool, {
+      path: file,
+      pattern: "needle",
+      literal: true,
+      anchors: true,
+    });
     assert.deepEqual(rows(defaults), [1, 2, 3, 4].map(expectedRow));
     assert.match(text(defaults), /configured\.txt · 1 match\n/);
     assert.equal(reportOf(defaults, "grep")?.matchLimit, config.grep.defaultLimit);
@@ -164,6 +169,7 @@ test("configured defaults → descriptions, limits, and context use registered v
       path: file,
       pattern: "needle",
       literal: true,
+      anchors: true,
       limit: 2,
       context: 0,
     });
@@ -181,12 +187,14 @@ test("grep limit accepts only positive integers", async () => {
     assert.equal("multipleOf" in limitSchema ? limitSchema.multipleOf : undefined, 1);
     for (const limit of [0, -3, 0.5, 2.5]) {
       await assert.rejects(
-        call(tool, { literal: true, pattern: "needle", limit }),
+        call(tool, { literal: true, anchors: true, pattern: "needle", limit }),
         rejectsArgument("limit"),
       );
     }
     assert.equal(fake.calls.length, 0);
-    await assert.doesNotReject(call(tool, { literal: true, pattern: "needle", limit: 1 }));
+    await assert.doesNotReject(
+      call(tool, { literal: true, anchors: true, pattern: "needle", limit: 1 }),
+    );
   });
 });
 
@@ -195,20 +203,20 @@ test("grep schema rejects empty search inputs and fractional context", async () 
     const fake = fakeBackend();
     const tool = makeMockGrep(dir, DEFAULT_CONFIG, fake.backend);
     const invalidArgs = [
-      { literal: true, pattern: "" },
-      { literal: true, pattern: [] },
-      { literal: true, pattern: ["ok", ""] },
-      { literal: true, pattern: "needle", path: "" },
-      { literal: true, pattern: "needle", path: [] },
-      { literal: true, pattern: "needle", glob: "" },
-      { literal: true, pattern: "needle", glob: [] },
-      { literal: true, pattern: "needle", limit: Number.MAX_SAFE_INTEGER + 1 },
+      { literal: true, anchors: true, pattern: "" },
+      { literal: true, anchors: true, pattern: [] },
+      { literal: true, anchors: true, pattern: ["ok", ""] },
+      { literal: true, anchors: true, pattern: "needle", path: "" },
+      { literal: true, anchors: true, pattern: "needle", path: [] },
+      { literal: true, anchors: true, pattern: "needle", glob: "" },
+      { literal: true, anchors: true, pattern: "needle", glob: [] },
+      { literal: true, anchors: true, pattern: "needle", limit: Number.MAX_SAFE_INTEGER + 1 },
     ];
     for (const args of invalidArgs) {
       await assert.rejects(call(tool, args), rejectsArguments(), JSON.stringify(args));
     }
     await assert.rejects(
-      call(tool, { literal: true, pattern: "needle", context: 1.5 }),
+      call(tool, { literal: true, anchors: true, pattern: "needle", context: 1.5 }),
       rejectsArgument("context"),
     );
     assert.equal(fake.calls.length, 0);
@@ -218,7 +226,7 @@ test("grep points wildcard paths to glob without changing ordinary missing-path 
   await withDir(async (dir) => {
     const tool = makeMockGrep(dir, DEFAULT_CONFIG, fakeBackend().backend);
     await expectToolFailure(
-      call(tool, { literal: true, pattern: "value", path: "src/fusion-card*" }),
+      call(tool, { literal: true, anchors: true, pattern: "value", path: "src/fusion-card*" }),
       "PATH_NOT_FOUND",
       (report) => {
         assert.deepEqual(report.path, ["src/fusion-card*"]);
@@ -226,7 +234,7 @@ test("grep points wildcard paths to glob without changing ordinary missing-path 
       },
     );
     await expectToolFailure(
-      call(tool, { literal: true, pattern: "value", path: "src/missing" }),
+      call(tool, { literal: true, anchors: true, pattern: "value", path: "src/missing" }),
       "PATH_NOT_FOUND",
       (report) => {
         assert.deepEqual(report.path, ["src/missing"]);
@@ -250,6 +258,7 @@ test("some grep paths are missing → searches existing paths and reports missin
         const tool = makeMockGrep(dir, DEFAULT_CONFIG, fake.backend);
         const result = await callTool(tool, {
           literal: true,
+          anchors: true,
           pattern: ["value"],
           path,
           limit,
@@ -290,6 +299,7 @@ test("missing file URL with a query and an @ mention → grep reports the missin
     const { backend } = fakeBackend({ paths: [file] });
     const result = await callTool(makeMockGrep(dir, DEFAULT_CONFIG, backend), {
       literal: true,
+      anchors: true,
       pattern: "value",
       path: [file, `@${pathToFileURL(absent).href}?v=1`],
       outputMode: "count",
@@ -309,6 +319,7 @@ test("question mark in the workspace path → a missing relative name does not h
     const { backend } = fakeBackend({ paths: [file] });
     const result = await callTool(makeMockGrep(cwd, DEFAULT_CONFIG, backend), {
       literal: true,
+      anchors: true,
       pattern: "value",
       path: ["missing.txt", "present.txt"],
       outputMode: "count",
@@ -327,7 +338,7 @@ test("every grep path is missing → reports all resolved paths with default rec
         const fake = fakeBackend();
         const tool = makeMockGrep(dir, DEFAULT_CONFIG, fake.backend);
         await expectToolFailure(
-          callTool(tool, { literal: true, pattern: ["value"], path }),
+          callTool(tool, { literal: true, anchors: true, pattern: ["value"], path }),
           "PATH_NOT_FOUND",
           (report) => {
             assert.deepEqual(
@@ -358,6 +369,7 @@ test("missing grep paths exceed the diagnostic block → reports the fitting pre
         const tool = makeMockGrep(dir, DEFAULT_CONFIG, backend, () => budget);
         const result = await callTool(tool, {
           literal: true,
+          anchors: true,
           pattern: "value",
           path: [...missing, ...existing],
           outputMode: "count",
@@ -411,7 +423,7 @@ test("a missing grep path contains a wildcard alongside an existing path → rep
         const fake = fakeBackend();
         const tool = makeMockGrep(dir, DEFAULT_CONFIG, fake.backend);
         await expectToolFailure(
-          callTool(tool, { literal: true, pattern: ["value"], path }),
+          callTool(tool, { literal: true, anchors: true, pattern: ["value"], path }),
           "PATH_NOT_FOUND",
           (report) => {
             assert.deepEqual(
@@ -436,6 +448,7 @@ test("existing grep paths have no matches alongside a missing path → succeeds 
         const tool = makeMockGrep(dir, DEFAULT_CONFIG, fake.backend);
         const result = await callTool(tool, {
           literal: true,
+          anchors: true,
           pattern: ["value"],
           path: ["present.txt", "missing.txt"],
           outputMode,
@@ -459,8 +472,8 @@ test("matched files → full-line hash anchors", async () => {
     const fake = fakeBackend({ paths: [a, b] });
 
     const tool = makeMockGrep(dir, DEFAULT_CONFIG, fake.backend);
-    assert.deepEqual(tool.parameters.required, ["pattern", "literal"]);
-    const result = await call(tool, { literal: true, pattern: "alpha" });
+    assert.deepEqual(tool.parameters.required, ["pattern", "literal", "anchors"]);
+    const result = await call(tool, { literal: true, anchors: true, pattern: "alpha" });
     const output = text(result);
     assert.match(output, /a\.ts · 2 matches/);
     assert.match(output, /b\.ts · 1 match/);
@@ -495,6 +508,7 @@ test("grep payload blocks → only a single complete content or count block omit
         path: dir,
         pattern: "needle",
         literal: true,
+        anchors: true,
         outputMode,
       });
       assert.equal(result.isError, undefined);
@@ -535,7 +549,7 @@ test("grep byte limit before a file header → keeps the separator with the head
     const paths = [join(dir, "a.txt"), join(dir, "b.txt")];
     await Promise.all(paths.map((path) => writeFile(path, "needle\n")));
     const { backend } = fakeBackend({ paths });
-    const args = { path: dir, pattern: ["needle"], literal: true, context: 0 };
+    const args = { path: dir, pattern: ["needle"], literal: true, anchors: true, context: 0 };
     const find = (grepBytes: number) =>
       callTool(
         makeMockGrep(dir, DEFAULT_CONFIG, backend, () => ({
@@ -589,7 +603,15 @@ test("grep output byte limit → recovery follows output mode and effective cont
       const { backend } = fakeBackend({ paths });
       const result = await callTool(
         makeMockGrep(dir, config, backend, () => budget),
-        { path: dir, pattern: ["needle"], literal: true, outputMode, context, limit },
+        {
+          path: dir,
+          pattern: ["needle"],
+          literal: true,
+          anchors: true,
+          outputMode,
+          context,
+          limit,
+        },
       );
       const scenario = JSON.stringify({ outputMode, context, limit });
       assert.equal(result.isError, undefined, scenario);
@@ -607,12 +629,37 @@ test("grep byte limit with every line matched → removing context is not sugges
     await writeFile(path, `needle ${"x".repeat(100)}\n`.repeat(200));
     const { backend } = fakeBackend({ paths: [path] });
     const tool = makeMockGrep(dir, DEFAULT_CONFIG, backend, () => outputBudgetsFor(4096));
-    const args = { path, pattern: ["needle"], literal: true, limit: 200 };
+    const args = { path, pattern: ["needle"], literal: true, anchors: true, limit: 200 };
     const withContext = await callTool(tool, { ...args, context: 1 });
     const withoutContext = await callTool(tool, { ...args, context: 0 });
     assert.equal(text(withContext), text(withoutContext));
     assert.ok(reportOf(withContext, "grep")?.outputLimit);
     assert.equal(reportOf(withContext, "grep")?.next, reportOf(withoutContext, "grep")?.next);
+  }));
+
+test("grep anchor selection → content rows retain context and metadata", async () =>
+  withDir(async (dir) => {
+    const path = join(dir, "context.txt");
+    await writeFile(path, "before\nneedle\nafter\n");
+    const { backend } = fakeBackend({ paths: [path] });
+    const tool = makeMockGrep(dir, DEFAULT_CONFIG, backend);
+    for (const anchors of [false, true]) {
+      const result = await callTool(tool, {
+        path,
+        pattern: ["needle"],
+        literal: true,
+        anchors,
+        context: 1,
+      });
+      const rows = text(result).split("\n");
+      assert.match(rows[0], /context\.txt · 1 match/);
+      for (const [index, content] of ["before", "needle", "after"].entries()) {
+        const prefix = anchors
+          ? `${index + 1}#${computeLineHash(index + 1, content, DEFAULT_CONFIG.hashLen)}`
+          : `${index + 1}`;
+        assert.equal(rows[index + 1], `${prefix}§${content}`);
+      }
+    }
   }));
 
 test("context rows around matches that are far apart → a gap row separates the groups of one file", async () =>
@@ -629,7 +676,9 @@ test("context rows around matches that are far apart → a gap row separates the
     const { backend } = fakeBackend({ paths: [path] });
     const tool = makeMockGrep(dir, DEFAULT_CONFIG, backend);
     const shown = async (context: number) =>
-      text(await callTool(tool, { path, pattern: ["needle"], literal: true, context }))
+      text(
+        await callTool(tool, { path, pattern: ["needle"], literal: true, anchors: true, context }),
+      )
         .split("\n")
         .slice(1)
         .map((row) => (row === CONTEXT_GAP ? row : parseHashline(row)?.lineNo));
@@ -655,6 +704,7 @@ test("small grep payload and a long multibyte path → keeps the only anchored m
         path,
         pattern,
         literal: true,
+        anchors: true,
         context: 0,
         limit: 1,
       },
@@ -688,6 +738,7 @@ test("grep preview ends between surrogate halves → stops before the complete c
       path,
       pattern: "x",
       literal: true,
+      anchors: true,
     });
     const [, row = ""] = text(result).split("\n");
     assert.equal(parseHashline(row)?.content, `[partial, columns 1-${units}] ${prefix}…`);
@@ -700,7 +751,7 @@ test("a tiny row budget at an astral match → shows the complete character or j
     const pattern = "🍊";
     await writeFile(path, pattern.repeat(20));
     const { backend } = fakeBackend({ paths: [path] });
-    const args = { path, pattern, literal: true };
+    const args = { path, pattern, literal: true, anchors: true };
     const full = await callTool(makeMockGrep(dir, DEFAULT_CONFIG, backend), args);
     const prefix = text(full).split(pattern)[0];
     for (const [preview, kept] of [
@@ -734,7 +785,7 @@ test("grep output truncates preview rows → reports only displayed preview fact
       ]),
     );
     const { backend } = fakeBackend({ paths });
-    const args = { path: dir, pattern: "needle", literal: true };
+    const args = { path: dir, pattern: "needle", literal: true, anchors: true };
     const full = await callTool(
       makeMockGrep(dir, DEFAULT_CONFIG, backend, () => budget),
       args,
@@ -779,6 +830,7 @@ test(
         path,
         pattern: "needle",
         literal: true,
+        anchors: true,
       });
       assert.equal(result.isError, undefined);
       assert.equal(text(result).split("\n")[0], `${path.replaceAll("\\", "/")} · 1 match`);
@@ -832,6 +884,7 @@ test("file changes after matching → summary modes retain the snapshot and cont
           const result = await call(makeMockGrep(dir, DEFAULT_CONFIG, fake.backend), {
             pattern: "needle",
             literal: true,
+            anchors: true,
             multiline,
             outputMode,
             context: 1,
@@ -891,6 +944,7 @@ test("excluded changed file → contributes no preview limit or recovery to comp
     const result = await callTool(makeMockGrep(dir, DEFAULT_CONFIG, backend), {
       pattern: "needle",
       literal: true,
+      anchors: true,
       outputMode: "content",
       context: 1,
     });
@@ -925,6 +979,7 @@ test("candidate selection → reports matches without internal strategy facts", 
         path: file,
         pattern,
         literal: false,
+        anchors: true,
         multiline,
       });
       assert.equal(result.isError, undefined);
@@ -945,6 +1000,7 @@ test("grep in a subdirectory returns a path that edits the matching file", async
     const fake = fakeBackend({ paths: [matchedFile] });
     const result = await call(makeMockGrep(dir, DEFAULT_CONFIG, fake.backend), {
       literal: true,
+      anchors: true,
       pattern: "status",
       path: "src",
       context: 1,
@@ -987,7 +1043,12 @@ test("context preserves logical CRLF anchors around a matched line", async () =>
     assert.equal(contextSchema.minimum, 0);
     assert.equal(contextSchema.maximum, 20);
     assert.equal(contextSchema.multipleOf, 1);
-    const result = await call(tool, { pattern: "beta §│\\|$", literal: false, context: 1 });
+    const result = await call(tool, {
+      pattern: "beta §│\\|$",
+      literal: false,
+      anchors: true,
+      context: 1,
+    });
     assert.equal(
       text(result),
       [
@@ -1013,6 +1074,7 @@ test("scope filters and output modes → confirmed files and counts are preserve
       path: ["a.ts", "b.ts"],
       glob: ["*.ts", "!**/*.test.ts"],
       literal: true,
+      anchors: true,
       outputMode: "files",
     });
     assert.deepEqual(text(files).split("\n").sort(), ["a.ts", "b.ts"]);
@@ -1023,6 +1085,7 @@ test("scope filters and output modes → confirmed files and counts are preserve
 
     const count = await call(makeMockGrep(dir, DEFAULT_CONFIG, fake.backend), {
       literal: true,
+      anchors: true,
       pattern: "foo",
       outputMode: "count",
     });
@@ -1042,7 +1105,7 @@ for (const diagnosticLineCount of [0, 80]) {
     ].join("\n");
     const fake = fakeBackend({ code: 2, stderr: diagnostic });
     const tool = makeMockGrep(process.cwd(), DEFAULT_CONFIG, fake.backend);
-    const args = { pattern: ["(?<=a+)b"], literal: false };
+    const args = { pattern: ["(?<=a+)b"], literal: false, anchors: true };
     const failure: Awaited<ReturnType<typeof tool.execute>> = await callTool(tool, args);
     assert.equal(failure.isError, true);
     const errorText = failure.content
@@ -1124,7 +1187,7 @@ test("collapsed card with more rows than its preview → hides rows but still sh
     const file = join(dir, "a.ts");
     await writeFile(file, Array.from({ length: 40 }, (_, index) => `alpha ${index}\n`).join(""));
     const tool = makeMockGrep(dir, DEFAULT_CONFIG, fakeBackend({ paths: [file] }).backend);
-    const args = { pattern: ["alpha"], literal: true, limit: 30 };
+    const args = { pattern: ["alpha"], literal: true, anchors: true, limit: 30 };
     const result = await call(tool, args);
     const facts = reportOf(result, "grep");
     assert.equal(facts?.matchLimit, 30);
@@ -1162,6 +1225,7 @@ test("matching rows exceed limit → bounded results offer optional continuation
     const limit = 1;
     const result = await call(makeMockGrep(dir, DEFAULT_CONFIG, fake.backend), {
       literal: true,
+      anchors: true,
       pattern: "alpha",
       limit,
     });
@@ -1180,7 +1244,7 @@ test("literal punctuation → exact text is matched", async () =>
     await writeFile(file, "foo(0)\n");
     const fake = fakeBackend({ paths: [file] });
     const tool = makeMockGrep(dir, DEFAULT_CONFIG, fake.backend);
-    const result = await call(tool, { pattern: "foo(0)", literal: true });
+    const result = await call(tool, { pattern: "foo(0)", literal: true, anchors: true });
     assert.match(text(result), /1#[0-9A-Z]+§foo\(0\)/);
     assert.equal(fake.calls.length, 1);
   }));
@@ -1210,7 +1274,7 @@ test("literal pipe patterns find no match → alternatives recovery preserves li
       },
     ]) {
       await writeFile(path, source);
-      const result = await callTool(tool, { path, pattern, literal });
+      const result = await callTool(tool, { path, pattern, literal, anchors: true });
       const context = JSON.stringify({ pattern, literal, source });
       assert.equal(result.isError, undefined, context);
       assert.deepEqual(grepCounts(result), { matches, files: matches > 0 ? 1 : 0 }, context);
@@ -1246,7 +1310,7 @@ test("invalid JavaScript → its field rejects before file discovery", async () 
       const fake = fakeBackend();
       const tool = makeMockGrep(dir, DEFAULT_CONFIG, fake.backend);
       await assert.rejects(
-        call(tool, { path: "missing.txt", pattern, literal: false }),
+        call(tool, { path: "missing.txt", pattern, literal: false, anchors: true }),
         rejectsArgument(field, /Invalid regular expression/),
       );
       assert.equal(fake.calls.length, 0);
@@ -1259,7 +1323,8 @@ test("grep OR arrays accept more than sixteen patterns in one line scan", async 
     const tool = makeMockGrep(dir, DEFAULT_CONFIG, fake.backend);
     const patterns = Array.from({ length: 17 }, (_, index) => `pattern${index}`);
     assert.equal(
-      reportOf(await call(tool, { literal: true, pattern: patterns }), "grep")?.matches,
+      reportOf(await call(tool, { literal: true, anchors: true, pattern: patterns }), "grep")
+        ?.matches,
       0,
     );
     assert.equal(fake.calls.length, 1);
@@ -1271,11 +1336,20 @@ test("character classes, literals, and empty-line searches → valid nonempty pa
     const fake = fakeBackend();
     const tool = makeMockGrep(dir, DEFAULT_CONFIG, fake.backend);
     for (const pattern of ["[\\w.*]*", "^[\\w.*]+$", "[\\w.*]?"]) {
-      assert.equal(reportOf(await call(tool, { pattern, literal: false }), "grep")?.matches, 0);
+      assert.equal(
+        reportOf(await call(tool, { pattern, literal: false, anchors: true }), "grep")?.matches,
+        0,
+      );
     }
 
-    assert.equal(reportOf(await call(tool, { pattern: ".*", literal: true }), "grep")?.matches, 0);
-    assert.equal(reportOf(await call(tool, { pattern: "^$", literal: false }), "grep")?.matches, 0);
+    assert.equal(
+      reportOf(await call(tool, { pattern: ".*", literal: true, anchors: true }), "grep")?.matches,
+      0,
+    );
+    assert.equal(
+      reportOf(await call(tool, { pattern: "^$", literal: false, anchors: true }), "grep")?.matches,
+      0,
+    );
     assert.equal(fake.calls.length, 5);
   });
 });
@@ -1285,7 +1359,10 @@ test("grep accepts nonempty whitespace literals", async () => {
     const fake = fakeBackend();
     const tool = makeMockGrep(dir, DEFAULT_CONFIG, fake.backend);
     for (const pattern of ["  ", "\t", ["word", " "]]) {
-      assert.equal(reportOf(await call(tool, { pattern, literal: true }), "grep")?.matches, 0);
+      assert.equal(
+        reportOf(await call(tool, { pattern, literal: true, anchors: true }), "grep")?.matches,
+        0,
+      );
     }
     assert.equal(fake.calls.length, 3);
   });
@@ -1296,6 +1373,7 @@ test("reports empty output and ripgrep execution failures", async () => {
     const empty = fakeBackend({ code: 1 });
     const noMatches = await call(makeMockGrep(dir, DEFAULT_CONFIG, empty.backend), {
       literal: true,
+      anchors: true,
       pattern: "missing",
     });
     assert.equal(noMatches.isError, undefined);
@@ -1307,6 +1385,7 @@ test("reports empty output and ripgrep execution failures", async () => {
       call(makeMockGrep(dir, DEFAULT_CONFIG, failed.backend), {
         pattern: "x",
         literal: false,
+        anchors: true,
       }),
       "SEARCH_INCOMPLETE",
       (report) => {
@@ -1318,6 +1397,7 @@ test("reports empty output and ripgrep execution failures", async () => {
     await expectToolFailure(
       call(makeMockGrep(dir, DEFAULT_CONFIG, rejected.backend), {
         literal: true,
+        anchors: true,
         pattern: "x",
       }),
       "UNCLASSIFIED",
@@ -1336,7 +1416,7 @@ test("rejects calls aborted before or during rg execution", async () => {
     await expectToolFailure(
       call(
         makeMockGrep(dir, DEFAULT_CONFIG, alreadyAborted.backend),
-        { literal: true, pattern: ["x", "y"] },
+        { literal: true, anchors: true, pattern: ["x", "y"] },
         first.signal,
       ),
       "OPERATION_ABORTED",
@@ -1347,7 +1427,7 @@ test("rejects calls aborted before or during rg execution", async () => {
     await expectToolFailure(
       call(
         makeMockGrep(dir, DEFAULT_CONFIG, interrupted.backend),
-        { literal: true, pattern: ["x", "y"] },
+        { literal: true, anchors: true, pattern: ["x", "y"] },
         controller.signal,
       ),
       "OPERATION_ABORTED",
@@ -1363,6 +1443,7 @@ test("overlapping OR patterns → each matched line counts once", async () => {
     const result = await call(makeMockGrep(dir, DEFAULT_CONFIG, fake.backend), {
       pattern: ["foo", "bar"],
       literal: true,
+      anchors: true,
       outputMode: "count",
       limit: 5000,
     });
@@ -1380,6 +1461,7 @@ test("long matching lines → counts do not depend on content previews", async (
     const result = await call(makeMockGrep(dir, DEFAULT_CONFIG, fake.backend), {
       pattern: "foo",
       literal: true,
+      anchors: true,
       outputMode: "count",
     });
     assert.match(text(result), /large\.ts: 3/);
@@ -1397,6 +1479,7 @@ test("grep previews invalid UTF-8 without anchors and skips NUL hits in every mo
     });
     const result = await call(makeMockGrep(dir, DEFAULT_CONFIG, fake.backend), {
       literal: true,
+      anchors: true,
       pattern: "a",
       path: invalid,
       context: 1,
@@ -1421,6 +1504,7 @@ test("grep previews invalid UTF-8 without anchors and skips NUL hits in every mo
     ] as const) {
       const skipped = await call(makeMockGrep(dir, DEFAULT_CONFIG, binaryBackend.backend), {
         literal: true,
+        anchors: true,
         pattern: "a",
         path: binary,
         outputMode,
@@ -1443,6 +1527,7 @@ test("candidate file disappears before reading → summary modes report incomple
       await expectToolFailure(
         call(makeMockGrep(dir, DEFAULT_CONFIG, backend), {
           literal: true,
+          anchors: true,
           pattern: "needle",
           path: file,
           outputMode,
@@ -1472,6 +1557,7 @@ test("candidate listing reports errors → all output modes retain confirmed mat
         });
         const result = await call(makeMockGrep(dir, DEFAULT_CONFIG, fake.backend), {
           literal: true,
+          anchors: true,
           pattern: "needle",
           outputMode,
           limit,
@@ -1497,6 +1583,7 @@ test("one candidate cannot be read → matches from other files remain available
     const backend = fake.backend;
     const result = await call(makeMockGrep(dir, DEFAULT_CONFIG, backend), {
       literal: true,
+      anchors: true,
       pattern: "needle",
     });
     assert.match(text(result), /good\.txt · 1 match/);
@@ -1518,7 +1605,7 @@ for (const admitted of [2, 1, 0]) {
             return { ...listing, code: 2, stderr: "directory: Permission denied" };
           },
         }),
-        { literal: true, pattern: "needle", path: files, glob: "*.txt" },
+        { literal: true, anchors: true, pattern: "needle", path: files, glob: "*.txt" },
       );
       assert.ok(fake.calls[0].args.includes("--no-ignore"));
       assert.equal(fake.calls[0].args.includes("!.git"), false);
@@ -1548,6 +1635,7 @@ test("concurrent file searches → all discovered matches remain present", async
     const fake = fakeBackend({ paths: files });
     const result = await call(makeMockGrep(dir, DEFAULT_CONFIG, fake.backend), {
       literal: true,
+      anchors: true,
       pattern: "match",
     });
     const rows: { path: string; line: number; content: string }[] = [];
@@ -1593,7 +1681,7 @@ test("scope inspection fails for access or traversal reasons → grep preserves 
         const fake = fakeBackend();
         const tool = makeMockGrep(dir, DEFAULT_CONFIG, fake.backend);
         await expectToolFailure(
-          callTool(tool, { path, pattern: "needle", literal: true }),
+          callTool(tool, { path, pattern: "needle", literal: true, anchors: true }),
           "FILESYSTEM_ERROR",
           (report) => {
             assert.equal(report.message, failure.message);
@@ -1633,7 +1721,7 @@ test("invalid worker replies → the entire grep call fails", async (t) => {
         );
         const tool = makeMockGrep(dir, DEFAULT_CONFIG, fakeBackend({ paths: [path] }).backend);
         await expectToolFailure(
-          callTool(tool, { pattern: "^..$", literal: false, path }),
+          callTool(tool, { pattern: "^..$", literal: false, anchors: true, path }),
           "REGEX_WORKER_FAILED",
         );
       });
@@ -1649,7 +1737,7 @@ test("catastrophic worker evaluation → timeout and cancellation fail the searc
     await writeFile(path, `${"a".repeat(100)}!`);
     const config = { ...DEFAULT_CONFIG, grep: { ...DEFAULT_CONFIG.grep, regexTimeoutMs: 3_000 } };
     const tool = makeMockGrep(dir, config, fakeBackend({ paths: [path] }).backend);
-    const params = { path, pattern: "(?=.)^(a+)+$", literal: false };
+    const params = { path, pattern: "(?=.)^(a+)+$", literal: false, anchors: true };
     await expectToolFailure(callTool(tool, params), "REGEX_TIMEOUT", (report) =>
       assert.equal(report.timeoutMs, config.grep.regexTimeoutMs),
     );
@@ -1680,6 +1768,7 @@ test("non-multiline or multiline query → use line candidates or the file prefi
         glob: ["*", "!*.bak"],
         pattern: ["a", "b"],
         literal: true,
+        anchors: true,
         multiline,
         ignoreCase: false,
       };
@@ -1729,6 +1818,7 @@ test("line listing succeeds or reports a file → no pattern probe or fallback",
         path: dir,
         pattern: "needle",
         literal: true,
+        anchors: true,
       });
       assert.deepEqual(
         fake.calls.map(({ kind }) => kind),
@@ -1748,6 +1838,7 @@ for (const multiline of [false, true]) {
           path: dir,
           pattern: "needle",
           literal: true,
+          anchors: true,
           multiline,
         }),
         "SEARCH_INCOMPLETE",
@@ -1777,6 +1868,7 @@ test("sparse, dense, all-line, and multiline requests → keep empty rows, stand
         path: file,
         pattern: ["^$", "\\r$"],
         literal: false,
+        anchors: true,
         multiline,
         context: 0,
       });
@@ -1809,6 +1901,7 @@ test("native-valid pattern exceeds parser limits → use the all-file prefilter"
       path: file,
       pattern: "a",
       literal: false,
+      anchors: true,
       ignoreCase: false,
     });
     assert.equal(grepCounts(result).matches, 1);
@@ -1840,7 +1933,7 @@ test("rg rejects line patterns before listing files → successful file fallback
         rgRejectsPatterns: lines.backend.rgRejectsPatterns,
         runRgPaths: paths.backend.runRgPaths,
       }),
-      { path: dir, pattern: "needle", literal: true },
+      { path: dir, pattern: "needle", literal: true, anchors: true },
     );
     assert.equal(result.isError, undefined);
     assert.equal(grepCounts(result).matches, 1);
@@ -1866,7 +1959,7 @@ test("rg rejects file prefilter patterns before listing paths → search unfilte
             ...args,
           ),
       }),
-      { path: dir, pattern: "needle", literal: true, multiline: true },
+      { path: dir, pattern: "needle", literal: true, anchors: true, multiline: true },
     );
     assert.equal(result.isError, undefined, JSON.stringify(reportOf(result, "grep")));
     assert.equal(grepCounts(result).matches, 1);

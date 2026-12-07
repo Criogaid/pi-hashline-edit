@@ -38,7 +38,14 @@ for (const [autoResize, width] of [
         requests++ === 0
           ? {
               stopReason: "toolUse",
-              content: [{ type: "toolCall", id: "read-wide", name: "read", arguments: { path } }],
+              content: [
+                {
+                  type: "toolCall",
+                  id: "read-wide",
+                  name: "read",
+                  arguments: { path, anchors: true },
+                },
+              ],
             }
           : { stopReason: "stop", content: [{ type: "text", text: "Done." }] },
       );

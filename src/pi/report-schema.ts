@@ -311,7 +311,7 @@ const FACT_FIELDS = {
   ),
   invalidUtf8: modelFact(
     Type.Array(Type.String(), {
-      description: "Files shown as plain previews; their rows are not edit anchors.",
+      description: "Files with invalid UTF-8 shown as plain previews.",
     }),
     "Do not use malformed preview rows as edit anchors.",
   ),
@@ -421,7 +421,7 @@ export const ERROR_DEFINITIONS = {
     ),
     next: {
       default:
-        "Confirm a candidate or observed anchor is the intended target before reusing it; otherwise use read or grep.",
+        "Confirm a candidate or observed anchor is the intended target before reusing it. Otherwise use read or grep with anchors: true.",
     },
   },
   OVERLAPPING_EDITS: {
@@ -500,7 +500,7 @@ export const NEXT_GUIDELINE =
   "When a tool report includes next, follow it for that result; it takes precedence over these guidelines.";
 
 /** Text shared by success and failure: a file whose current anchors are unknown must be read first. */
-const REREAD = "Read the file before further edits.";
+const REREAD = "Read the file with anchors: true before further edits.";
 
 /** Once a mutation reached or may have reached the file, a retry could apply it twice. */
 export const PUBLICATION_NEXT = {

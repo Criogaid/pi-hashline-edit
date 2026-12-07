@@ -21,9 +21,9 @@ test("abort during the scan's initial stat → read and grep report cancellation
   await fs.writeFile(path, "head\r\nneedle\r\ntail\n");
   const read = makeReadOverride(cwd, DEFAULT_CONFIG);
   const grep = makeGrepOverride(cwd, DEFAULT_CONFIG);
-  const grepArgs = { path, pattern: "needle", literal: true };
+  const grepArgs = { path, pattern: "needle", literal: true, anchors: true };
   const cases = [
-    { name: "read", tool: read, args: { path, limit: 1 }, scan: 1 },
+    { name: "read", tool: read, args: { path, limit: 1, anchors: true }, scan: 1 },
     { name: "grep search", tool: grep, args: grepArgs, scan: 1 },
     { name: "grep re-read", tool: grep, args: grepArgs, scan: 2 },
   ];

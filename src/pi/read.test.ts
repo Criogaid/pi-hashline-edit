@@ -36,14 +36,14 @@ const stubTheme = { fg: (_k: string, s: string) => s, bold: (s: string) => s } a
 
 initTheme();
 
-test("read anchors omitted, true, or null → preserves anchored text output", async () => {
+test("read anchors true → preserves anchored text output", async () => {
   await withDir(async (dir) => {
     const body = "12#GF§literal│|";
     await writeFile(join(dir, "f.txt"), `line1\n${body}\n`);
     const tool = makeReadOverride(dir, DEFAULT_CONFIG);
     const formatter = createAnchorFormatter(DEFAULT_CONFIG.hashLen);
-    for (const options of [{}, { anchors: true }, { anchors: null }]) {
-      const result = await callTool(tool, { path: "f.txt", ...options });
+    {
+      const result = await callTool(tool, { anchors: true, path: "f.txt" });
       assert.equal(result.isError, undefined);
       assert.equal(result.content[0].type, "text");
       assert.equal(
@@ -96,7 +96,7 @@ test("read without anchors at the same byte cap → fits more complete rows and 
     const rowCount = Math.floor((budget.readBytes + 1) / (Buffer.byteLength(visibleLine) + 1));
     const totalLines = rowCount + 2;
     await writeFile(join(dir, "raw.txt"), Array(totalLines).fill("界\rx").join("\r\n"));
-    const anchored = await callTool(tool, { path: "raw.txt", limit: totalLines });
+    const anchored = await callTool(tool, { anchors: true, path: "raw.txt", limit: totalLines });
     const raw = await callTool(tool, { path: "raw.txt", limit: totalLines, anchors: false });
     assert.equal(raw.isError, undefined);
     assert.equal(raw.content[0].type, "text");
@@ -185,7 +185,7 @@ test("absolute path inside cwd → read header uses relative spelling", async ()
   withDir(async (dir) => {
     const path = join(dir, "f.txt");
     await writeFile(path, "line1\nline2\n");
-    const result = await call(makeReadOverride(dir, DEFAULT_CONFIG), { path });
+    const result = await call(makeReadOverride(dir, DEFAULT_CONFIG), { anchors: true, path });
     assert.equal(result.isError, undefined);
     assert.equal(result.content[0].text.split("\n")[0], "f.txt · 2 lines");
   }));
@@ -201,7 +201,7 @@ test(
       await mkdir(cwd);
       const path = join(dir, "outside.txt");
       await writeFile(path, "line1\nline2\n");
-      const result = await call(makeReadOverride(cwd, DEFAULT_CONFIG), { path });
+      const result = await call(makeReadOverride(cwd, DEFAULT_CONFIG), { anchors: true, path });
       assert.equal(result.isError, undefined);
       assert.equal(
         result.content[0].text.split("\n")[0],
@@ -220,7 +220,7 @@ test("read supported PNG → scripts receive Pi's image block, which the output 
       ),
     );
     const tool = makeReadOverride(dir, DEFAULT_CONFIG);
-    const result = await callTool(tool, { path: "image.png" });
+    const result = await callTool(tool, { anchors: true, path: "image.png" });
     assert.equal(result.isError, undefined);
     const image = result.content.find((block) => block.type === "image");
     assert.ok(image, JSON.stringify(result.content));
@@ -251,9 +251,9 @@ test("read text complete, cut, with an oversized first line, or delegated → sc
     for (const [args, facts] of [
       [{ path: "text.txt", anchors: false }, { nextOffset: 2 }],
       [{ path: "text.txt", anchors: false, limit: 2 }, {}],
-      [{ path: "text.txt" }, { nextOffset: 2 }],
+      [{ anchors: true, path: "text.txt" }, { nextOffset: 2 }],
       [{ path: "long.txt", anchors: false }, { lineTooLong: formatByteSize(budget.readBytes) }],
-      [{ path: "nul.txt" }, {}],
+      [{ anchors: true, path: "nul.txt" }, {}],
     ] as const) {
       const result = await callTool(tool, args);
       assert.equal(result.isError, undefined);
@@ -289,7 +289,10 @@ test("read execute: Pi-supported images without NUL bypass text decoding", async
       ["picture.gif", Buffer.from("GIF89a"), "image/gif"],
     ] as const) {
       await writeFile(join(dir, name), bytes);
-      const result: any = await call(makeReadOverride(dir, DEFAULT_CONFIG), { path: name });
+      const result: any = await call(makeReadOverride(dir, DEFAULT_CONFIG), {
+        anchors: true,
+        path: name,
+      });
       assert.ok(result.content[0].text.startsWith(`Read image file [${mime}]`));
       assert.deepEqual(await readFile(join(dir, name)), bytes);
     }
@@ -298,7 +301,10 @@ test("read execute: Pi-supported images without NUL bypass text decoding", async
 test("missing canonical read path with a native filename variant → reports the missing target", async () =>
   withDir(async (dir) => {
     await writeFile(join(dir, "shot 9\u202fAM.txt"), "variant must not be read\n");
-    const result = await callTool(makeReadOverride(dir, DEFAULT_CONFIG), { path: "shot 9 AM.txt" });
+    const result = await callTool(makeReadOverride(dir, DEFAULT_CONFIG), {
+      anchors: true,
+      path: "shot 9 AM.txt",
+    });
     assert.equal(result.isError, true);
     const report = reportOf(result, "read");
     assert.equal(report?.error, "PATH_NOT_FOUND");
@@ -321,7 +327,7 @@ test("file URLs escape special filenames → text and delegated reads open the e
       await t.test(name, async () => {
         const path = join(dir, `space\u202Fname #% ${name}`);
         await writeFile(path, bytes);
-        const result = await callTool(tool, { path: pathToFileURL(path).href });
+        const result = await callTool(tool, { anchors: true, path: pathToFileURL(path).href });
         assert.equal(result.isError, undefined);
         assert.equal(result.details?.nativeRead === true, native);
         if (name === "image.gif") {
@@ -334,7 +340,7 @@ test("file URLs escape special filenames → text and delegated reads open the e
           if (!native) {
             const header = text.split("\n")[0];
             const returnedPath = header.slice(0, header.lastIndexOf(" · "));
-            const reread = await callTool(tool, { path: returnedPath });
+            const reread = await callTool(tool, { anchors: true, path: returnedPath });
             assert.equal(reread.isError, undefined);
             assert.deepEqual(reread.content, result.content);
           }
@@ -348,11 +354,17 @@ test("file URLs escape special filenames → text and delegated reads open the e
 test("read execute: a missing final newline is stated in the header", async () => {
   await withDir(async (dir) => {
     await writeFile(join(dir, "f.txt"), "line1\nline2");
-    const bare: any = await call(makeReadOverride(dir, DEFAULT_CONFIG), { path: "f.txt" });
+    const bare: any = await call(makeReadOverride(dir, DEFAULT_CONFIG), {
+      anchors: true,
+      path: "f.txt",
+    });
     assert.match(bare.content[0].text, /f\.txt · 2 lines · no trailing newline/);
 
     await writeFile(join(dir, "g.txt"), "line1\nline2\n");
-    const terminated: any = await call(makeReadOverride(dir, DEFAULT_CONFIG), { path: "g.txt" });
+    const terminated: any = await call(makeReadOverride(dir, DEFAULT_CONFIG), {
+      anchors: true,
+      path: "g.txt",
+    });
     assert.doesNotMatch(terminated.content[0].text, /no trailing newline/);
   });
 });
@@ -361,7 +373,10 @@ test("hash length stays 4 even for runs of identical lines (no explosion)", asyn
   await withDir(async (dir) => {
     const f = join(dir, "f.txt");
     await writeFile(f, "\n\n\n\ncode\n");
-    const r: any = await call(makeReadOverride(dir, DEFAULT_CONFIG), { path: "f.txt" });
+    const r: any = await call(makeReadOverride(dir, DEFAULT_CONFIG), {
+      anchors: true,
+      path: "f.txt",
+    });
     const text: string = r.content[0].text;
     const rows = [...text.matchAll(/^(\d+)#([0-9A-Z]+)§(.*)$/gm)];
     assert.deepEqual(
@@ -392,7 +407,7 @@ test("read byte budget → accepts complete UTF-8 rows at the limit and paginate
       const second = "x".repeat(remainingBytes + extraByte);
       const secondRow = `2#${computeLineHash(2, second, hashLen)}${ROW_SEPARATOR}${second}`;
       await writeFile(join(dir, path), `${first}\n${second}\n`);
-      const result = await call(read, { path });
+      const result = await call(read, { anchors: true, path });
       const rows = result.content[0].text.split("\n").slice(1);
       assert.deepEqual(rows, extraByte ? [firstRow] : [firstRow, secondRow]);
       assert.equal(
@@ -400,7 +415,7 @@ test("read byte budget → accepts complete UTF-8 rows at the limit and paginate
         extraByte ? formatByteSize(maxBytes) : undefined,
       );
       if (extraByte) {
-        const resumed = await call(read, { path, offset: 2 });
+        const resumed = await call(read, { anchors: true, path, offset: 2 });
         assert.deepEqual(resumed.content[0].text.split("\n").slice(1), [secondRow]);
       }
     }
@@ -409,7 +424,10 @@ test("read byte budget → accepts complete UTF-8 rows at the limit and paginate
 test("read reports an oversized first row without suggesting an ineffective retry", async () =>
   withDir(async (dir) => {
     await writeFile(join(dir, "long.txt"), "x".repeat(DEFAULT_READ_MAX_BYTES));
-    const result = await call(makeReadOverride(dir, DEFAULT_CONFIG), { path: "long.txt" });
+    const result = await call(makeReadOverride(dir, DEFAULT_CONFIG), {
+      anchors: true,
+      path: "long.txt",
+    });
     assert.doesNotMatch(result.content[0].text, /^\d+#/m);
     assert.doesNotMatch(result.content[0].text, /use offset\/limit/);
     assert.equal(reportOf(result, "read")?.lineTooLong, formatByteSize(DEFAULT_READ_MAX_BYTES));
@@ -419,11 +437,15 @@ test("read reports an oversized first row without suggesting an ineffective retr
 test("read preserves empty files and explicit limits above the native default", async () =>
   withDir(async (dir) => {
     await writeFile(join(dir, "empty.txt"), "");
-    const empty = await call(makeReadOverride(dir, DEFAULT_CONFIG), { path: "empty.txt" });
+    const empty = await call(makeReadOverride(dir, DEFAULT_CONFIG), {
+      anchors: true,
+      path: "empty.txt",
+    });
     assert.match(empty.content[0].text, /0 lines/);
     assert.equal(reportOf(empty, "read")?.nextOffset, undefined);
     await writeFile(join(dir, "many.txt"), "x\n".repeat(2001));
     const many = await call(makeReadOverride(dir, DEFAULT_CONFIG), {
+      anchors: true,
       path: "many.txt",
       limit: 2001,
     });
@@ -441,6 +463,7 @@ test("read window end chosen by caller or default → only the default offers op
     );
     for (const limit of [undefined, defaultLimit, defaultLimit + 50]) {
       const result = await call(makeReadOverride(dir, DEFAULT_CONFIG), {
+        anchors: true,
         path: "large.txt",
         limit,
       });
@@ -471,11 +494,12 @@ test("read pagination supports offset windows and stops suggesting continuation 
       Array.from({ length: totalLines }, (_, i) => `line${i + 1}\n`).join(""),
     );
     const read = makeReadOverride(dir, DEFAULT_CONFIG);
-    const page = await call(read, { path: "pages.txt", offset: start });
+    const page = await call(read, { anchors: true, path: "pages.txt", offset: start });
     assert.match(reportOf(page, "read")?.next ?? "", /offset.*nextOffset/);
     const nextOffset = reportOf(page, "read")?.nextOffset;
     assert.ok(nextOffset);
     const next = await call(read, {
+      anchors: true,
       path: "pages.txt",
       offset: nextOffset,
     });
@@ -484,7 +508,7 @@ test("read pagination supports offset windows and stops suggesting continuation 
     assert.equal(reportOf(next, "read")?.nextOffset, undefined);
     assert.equal(reportOf(next, "read")?.next, undefined);
     for (const offset of [totalLines - DEFAULT_CONFIG.read.defaultLimit + 1, totalLines + 1]) {
-      const result = await call(read, { path: "pages.txt", offset });
+      const result = await call(read, { anchors: true, path: "pages.txt", offset });
       assert.equal(reportOf(result, "read")?.nextOffset, undefined);
       assert.equal(reportOf(result, "read")?.next, undefined);
     }
@@ -510,7 +534,7 @@ test("read rejects noninteger and nonpositive offsets and limits before reading"
         -Infinity,
         Number.MAX_SAFE_INTEGER + 1,
       ]) {
-        const params = { path: "pages.txt", [key]: invalid };
+        const params = { anchors: true, path: "pages.txt", [key]: invalid };
         await assert.rejects(call(read, params), rejectsArgument(key));
       }
     }
@@ -519,19 +543,22 @@ test("read rejects noninteger and nonpositive offsets and limits before reading"
         type: "toolCall",
         id: "valid",
         name: "read",
-        arguments: { path: "pages.txt", offset: 2, limit: 550 },
+        arguments: { anchors: true, path: "pages.txt", offset: 2, limit: 550 },
       }),
-      { path: "pages.txt", offset: 2, limit: 550 },
+      { anchors: true, path: "pages.txt", offset: 2, limit: 550 },
     );
-    await assert.rejects(call(read, { path: "missing.txt", offset: 1.5 }), rejectsArguments());
+    await assert.rejects(
+      call(read, { anchors: true, path: "missing.txt", offset: 1.5 }),
+      rejectsArguments(),
+    );
   }));
 
 test("read schema rejects empty paths and unknown fields before file access", async () =>
   withDir(async (dir) => {
     const read = makeReadOverride(dir, DEFAULT_CONFIG);
     const invalidArgs: Parameters<typeof validateToolArguments>[1]["arguments"][] = [
-      { path: "" },
-      { path: "missing.txt", offest: 3 },
+      { anchors: true, path: "" },
+      { anchors: true, path: "missing.txt", offest: 3 },
     ];
     for (const args of invalidArgs) {
       await assert.rejects(call(read, args), rejectsArguments());
@@ -543,12 +570,17 @@ test("read byte truncation retains its budget and a continuation after complete 
     const first = "x".repeat(Math.floor(DEFAULT_READ_MAX_BYTES / 2));
     await writeFile(join(dir, "large.txt"), `skip\n${first}\n${first}y\ntail\n`);
     const tool = makeReadOverride(dir, DEFAULT_CONFIG);
-    const result = await call(tool, { path: "large.txt", offset: 2, limit: 2 });
+    const result = await call(tool, { anchors: true, path: "large.txt", offset: 2, limit: 2 });
     const report = reportOf(result, "read");
     assert.equal(report?.nextOffset, 3);
     assert.equal(report.outputLimit, formatByteSize(DEFAULT_READ_MAX_BYTES));
     assert.match(result.content[0].text, /^2#[0-9A-Z]+§x+$/m);
-    const resumed = await call(tool, { path: "large.txt", offset: report.nextOffset, limit: 1 });
+    const resumed = await call(tool, {
+      anchors: true,
+      path: "large.txt",
+      offset: report.nextOffset,
+      limit: 1,
+    });
     assert.match(resumed.content[0].text, /^3#[0-9A-Z]+§x+y$/m);
     assert.equal(reportOf(resumed, "read")?.nextOffset, undefined);
     assert.match(reportOf(result, "read")?.next ?? "", /offset.*nextOffset/);
@@ -560,15 +592,15 @@ test("read bounds oversized selected lines while reporting limits and preserving
     const long = "界".repeat(200_000);
     await writeFile(join(dir, "long.txt"), `first\r\n${long}\r\nlast`);
     const read = makeReadOverride(dir, DEFAULT_CONFIG);
-    const result = await call(read, { path: "long.txt" });
+    const result = await call(read, { anchors: true, path: "long.txt" });
     assert.match(result.content[0].text, /1#[0-9A-Z]+§first/);
     assert.doesNotMatch(result.content[0].text, /2#[0-9A-Z]+§/);
     assert.equal(reportOf(result, "read")?.lineTooLong, undefined);
     assert.equal(reportOf(result, "read")?.outputLimit, formatByteSize(DEFAULT_READ_MAX_BYTES));
-    const oversized = await call(read, { path: "long.txt", offset: 2, limit: 1 });
+    const oversized = await call(read, { anchors: true, path: "long.txt", offset: 2, limit: 1 });
     assert.equal(reportOf(oversized, "read")?.lineTooLong, formatByteSize(DEFAULT_READ_MAX_BYTES));
     assert.doesNotMatch(oversized.content[0].text, /^\d+#/m);
-    const last = await call(read, { path: "long.txt", offset: 3, limit: 1 });
+    const last = await call(read, { anchors: true, path: "long.txt", offset: 3, limit: 1 });
     assert.match(last.content[0].text, /3#[0-9A-Z]+§last/);
     assert.match(last.content[0].text, /no trailing newline/);
   }));
@@ -577,7 +609,11 @@ test("read budgets visible standalone CR characters using rendered UTF-8 bytes",
   withDir(async (dir) => {
     const content = "\r".repeat(90_000);
     await writeFile(join(dir, "cr.txt"), content);
-    const result = await call(makeReadOverride(dir, DEFAULT_CONFIG), { path: "cr.txt", limit: 1 });
+    const result = await call(makeReadOverride(dir, DEFAULT_CONFIG), {
+      anchors: true,
+      path: "cr.txt",
+      limit: 1,
+    });
     assert.equal(reportOf(result, "read")?.lineTooLong, formatByteSize(DEFAULT_READ_MAX_BYTES));
     assert.doesNotMatch(result.content[0].text, /^\d+#/m);
   }));
@@ -588,13 +624,18 @@ test("read renders native content without interpreting anchor-like prefixes", as
     for (const content of ["12#abc§│|ordinary content", "12#ABCD§│|ordinary content"]) {
       for (const suffix of ["\n", "\n\0tail"]) {
         await writeFile(join(dir, "prefix.txt"), content + suffix);
-        const result = await call(tool, { path: "prefix.txt" });
+        const result = await call(tool, { anchors: true, path: "prefix.txt" });
         // Round-trip details as persisted session results do before rendering.
         const rendered = tool.renderResult!(
           JSON.parse(JSON.stringify(result)),
           { expanded: true, isPartial: false },
           stubTheme as Theme,
-          { args: { path: "prefix.txt" }, state: {}, cwd: dir, isError: false } as any,
+          {
+            args: { anchors: true, path: "prefix.txt" },
+            state: {},
+            cwd: dir,
+            isError: false,
+          } as any,
         )
           .render(120)
           .join("\n");
@@ -609,6 +650,7 @@ test("read accepts safe offsets and limits whose sum exceeds the safe integer ra
     const tool = makeReadOverride(dir, DEFAULT_CONFIG);
     for (const offset of [2, 3, Number.MAX_SAFE_INTEGER]) {
       const result = await call(tool, {
+        anchors: true,
         path: "range.txt",
         offset,
         limit: Number.MAX_SAFE_INTEGER,
@@ -675,7 +717,7 @@ test("Unicode line separators in a read path or middle row → renders every fol
 
 test("read expanded card → displays the original body when anchor rows cannot be parsed", async (t) =>
   withDir(async (dir) => {
-    const args = { path: "rows.txt" };
+    const args = { anchors: true, path: "rows.txt" };
     const tool = makeReadOverride(dir, DEFAULT_CONFIG);
     const options = { expanded: true, isPartial: false };
     const render = (result: Awaited<ReturnType<typeof tool.execute>>) =>
@@ -768,12 +810,12 @@ test("raw read rendering with an offset → numbers every source line from the h
     }
   }));
 
-test('read with anchors coerced from "false" → expanded card preserves the file lines', async () =>
+test("read with anchors false → expanded card preserves the file lines", async () =>
   withDir(async (dir) => {
     const tool = makeReadOverride(dir, DEFAULT_CONFIG);
     const render = tool.renderResult;
     assert.ok(render);
-    const args = { path: "raw.txt", anchors: "false" };
+    const args = { path: "raw.txt", anchors: false };
     await writeFile(join(dir, args.path), "first\nsecond\n");
     const result = await callTool(tool, args);
     const rendered = render(result, { expanded: true, isPartial: false }, stubTheme, {

@@ -95,6 +95,7 @@ test("out-of-order file completions → listing order fixes rows, warnings, and 
           path: dir,
           pattern: "needle",
           literal: true,
+          anchors: true,
           limit,
         });
         try {
@@ -158,9 +159,9 @@ test("match limit reached before a repeated candidate → stop listing before la
   const file = join(dir, "fixture.txt");
   await fs.writeFile(file, "needle\n");
   for (const query of [
-    { pattern: "needle", literal: true, multiline: false },
-    { pattern: "needle", literal: true, multiline: true },
-    { pattern: ".", literal: false, multiline: true },
+    { pattern: "needle", literal: true, anchors: true, multiline: false },
+    { pattern: "needle", literal: true, anchors: true, multiline: true },
+    { pattern: ".", literal: false, anchors: true, multiline: true },
   ]) {
     await t.test(JSON.stringify(query), async (t) => {
       const evaluated = Promise.withResolvers<void>();
@@ -266,6 +267,7 @@ test("file-associated failure → listing position decides failure or cutoff, wh
                 path: dir,
                 pattern: "needle",
                 literal: true,
+                anchors: true,
                 limit: outcome === "failed" ? 2 : 1,
               },
               { signal: controller.signal },
@@ -366,7 +368,14 @@ test("partial budget consumed by an earlier file → later file has the same reg
         const controller = new AbortController();
         const running = callTool(
           makeMockGrep(dir, DEFAULT_CONFIG, backend),
-          { path: dir, pattern: "needle", literal: true, limit: 2, outputMode: "files" },
+          {
+            path: dir,
+            pattern: "needle",
+            literal: true,
+            anchors: true,
+            limit: 2,
+            outputMode: "files",
+          },
           { signal: controller.signal },
         );
         try {
@@ -419,6 +428,7 @@ test("regex request fails before a later NUL → skip that file and search the n
     path: dir,
     pattern: "needle",
     literal: true,
+    anchors: true,
     outputMode: "files",
   });
   assert.equal(result.isError, undefined, JSON.stringify(reportOf(result, "grep")));

@@ -45,7 +45,7 @@ To locate the workspace during registration, the extension queries the Pi loader
 
 ## Usage
 
-Pi's model uses the tools automatically. A `read` returns lines with anchors:
+Pi's model uses the tools automatically. Set `anchors: true` in `read` to get edit-ready lines.
 
 ```text
 greet.ts · 3 lines
@@ -73,8 +73,8 @@ The extension replaces Pi's `read`, `grep`, `edit`, and `write`, and adds `repla
 
 | Tool | What it does |
 | --- | --- |
-| `read` | Shows UTF-8 text with anchors after a header line, paginated within the model's output budget; CRLF shows as LF and standalone CR as `␍`. For a file the model will not edit, `anchors: false` returns the lines alone, without the header or row prefixes, saving about a third of the tokens. Images and files containing NUL bytes go to Pi's built-in read without a Hashline header. |
-| `grep` | Searches files and directories with JavaScript regex or literal text; returns anchored matches, file paths, or counts in traversal order; a limit keeps the first matches in that order. Directory searches respect ignore rules except for files and directories a positive `glob` matches, and skip `.git` and linked directories, even beneath a directory named in `path`; naming an ignored file or one of those directories itself searches it. |
+| `read` | Reads UTF-8 text, paginated within the model's output budget. `anchors: true` adds a header and edit anchors. `anchors: false` returns the lines alone, saving about a third of the tokens. CRLF shows as LF and standalone CR as `␍`. Images and files containing NUL bytes go to Pi's built-in read without a Hashline header. |
+| `grep` | Searches files and directories with JavaScript regex or literal text. The default `content` mode keeps file headers and line numbers. `anchors: true` adds edit anchors to valid UTF-8 rows. `anchors: false` requests plain numbered rows. `files` and `count` return paths and counts. A limit keeps the first matches in traversal order. Directory searches respect ignore rules except for files and directories a positive `glob` matches, and skip `.git` and linked directories even beneath a directory named in `path`. Name an ignored file or one of those directories in `path` to search it directly. |
 | `edit` | Replaces, inserts, or deletes whole lines by anchor. All operations in one call apply to the same snapshot, or none apply. |
 | `replace` | Applies literal or regex substitutions across one file. Every rule must match, and overlapping matches reject the batch. |
 | `write` | Creates a file (`mode: "create"`) or overwrites one (`mode: "overwrite"`), using the content exactly as given. Missing parent directories are created. |
@@ -120,6 +120,8 @@ An `edit` call puts its small locator first: `path`, `steps`, then optional `the
 ### Arguments
 
 The model sees each tool's full parameter schema; the definitions live in the tool files under [`src/pi/`](src/pi/).
+
+`read` and `grep` require an explicit JSON boolean for `anchors`.
 
 Every tool asks for constrained sampling (Pi's `constrainedSampling`: the provider restricts the model's output to the tool's strict JSON schema) where the provider supports it, so the model cannot emit fields or values the schema does not declare, or exceed edit's operation limit. Optional fields the call does not use are then written as `null`, including each edit operation's fields that its `action` does not take. For the same reason, grep's `pattern`, `path`, and `glob` take arrays only; on other providers Pi wraps a single string into an array.
 

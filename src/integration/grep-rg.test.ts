@@ -57,7 +57,13 @@ test("real rg emits anchored matches from a temporary directory", async () => {
     const tool = makeGrepOverride(directory, DEFAULT_CONFIG);
 
     for (const pattern of ["needle", ["needle"]]) {
-      const result: any = await invoke(tool, "0", { pattern, literal: true }, undefined, undefined);
+      const result: any = await invoke(
+        tool,
+        "0",
+        { pattern, literal: true, anchors: true },
+        undefined,
+        undefined,
+      );
       assert.match(result.content[0].text, /fixture\.ts · 1 match/);
       assert.match(result.content[0].text, /1#[0-9A-Z]+§needle/);
     }
@@ -80,7 +86,7 @@ test("real rg finds whitespace-only literal queries and OR alternatives", async 
       const result = await invoke(
         tool,
         "0",
-        { pattern, path: file, literal: true, outputMode: "count" },
+        { pattern, path: file, literal: true, anchors: true, outputMode: "count" },
         undefined,
         undefined,
       );
@@ -90,7 +96,14 @@ test("real rg finds whitespace-only literal queries and OR alternatives", async 
     const lineBreaks = await invoke(
       tool,
       "0",
-      { pattern: "\n", path: file, literal: true, multiline: true, outputMode: "count" },
+      {
+        pattern: "\n",
+        path: file,
+        literal: true,
+        anchors: true,
+        multiline: true,
+        outputMode: "count",
+      },
       undefined,
       undefined,
     );
@@ -109,7 +122,7 @@ test("real rg uses smart-case across OR patterns and Unicode matches", async () 
     const lower = await invoke(
       tool,
       "0",
-      { literal: true, pattern: ["foo", "bar"] },
+      { literal: true, anchors: true, pattern: ["foo", "bar"] },
       undefined,
       undefined,
     );
@@ -118,13 +131,19 @@ test("real rg uses smart-case across OR patterns and Unicode matches", async () 
     const mixed = await invoke(
       tool,
       "0",
-      { literal: true, pattern: ["foo", "BAR"] },
+      { literal: true, anchors: true, pattern: ["foo", "BAR"] },
       undefined,
       undefined,
     );
     assert.match(mixed.content[0].text, /fixture\.ts · 2 matches/);
     assert.doesNotMatch(mixed.content[0].text, /§FOO abc/);
-    const unicode = await invoke(tool, "0", { literal: true, pattern: "k" }, undefined, undefined);
+    const unicode = await invoke(
+      tool,
+      "0",
+      { literal: true, anchors: true, pattern: "k" },
+      undefined,
+      undefined,
+    );
     assert.match(unicode.content[0].text, /fixture\.ts · 1 match/);
     assert.match(unicode.content[0].text, /§k zip/);
     assert.doesNotMatch(unicode.content[0].text, /§K zip/);
@@ -142,7 +161,7 @@ test("explicit ignoreCase overrides smart-case for regex and literal queries", a
     const sensitive = await invoke(
       tool,
       "0",
-      { literal: true, pattern: "foo", path: file, ignoreCase: false },
+      { literal: true, anchors: true, pattern: "foo", path: file, ignoreCase: false },
       undefined,
       undefined,
     );
@@ -151,7 +170,7 @@ test("explicit ignoreCase overrides smart-case for regex and literal queries", a
     const insensitive = await invoke(
       tool,
       "0",
-      { pattern: "FOO", path: file, ignoreCase: true, literal: true },
+      { pattern: "FOO", path: file, ignoreCase: true, literal: true, anchors: true },
       undefined,
       undefined,
     );
@@ -159,7 +178,7 @@ test("explicit ignoreCase overrides smart-case for regex and literal queries", a
     const regex = await invoke(
       tool,
       "0",
-      { pattern: "^FOO$", path: file, ignoreCase: true, literal: false },
+      { pattern: "^FOO$", path: file, ignoreCase: true, literal: false, anchors: true },
       undefined,
       undefined,
     );
@@ -168,7 +187,7 @@ test("explicit ignoreCase overrides smart-case for regex and literal queries", a
     const inlineSensitive = await invoke(
       tool,
       "0",
-      { pattern: "(?-i:^FOO$)", path: file, ignoreCase: true, literal: false },
+      { pattern: "(?-i:^FOO$)", path: file, ignoreCase: true, literal: false, anchors: true },
       undefined,
       undefined,
     );
@@ -176,7 +195,7 @@ test("explicit ignoreCase overrides smart-case for regex and literal queries", a
     const inlineInsensitive = await invoke(
       tool,
       "0",
-      { pattern: "(?i:^FOO$)", path: file, ignoreCase: false, literal: false },
+      { pattern: "(?i:^FOO$)", path: file, ignoreCase: false, literal: false, anchors: true },
       undefined,
       undefined,
     );
@@ -201,7 +220,7 @@ test("owned rg processes ignore RIPGREP_CONFIG_PATH", async () => {
     const result: any = await invoke(
       tool,
       "0",
-      { literal: false, pattern: ["^foo$", "foo"] },
+      { literal: false, anchors: true, pattern: ["^foo$", "foo"] },
       undefined,
       undefined,
     );
@@ -209,13 +228,17 @@ test("owned rg processes ignore RIPGREP_CONFIG_PATH", async () => {
     assert.match(result.content[0].text, /§foo/);
     assert.match(result.content[0].text, /§FOO/);
     assert.doesNotMatch(result.content[0].text, /§bar/);
-    const lineOnly = await invoke(tool, "0", { pattern: "foo\\nbar", literal: false });
+    const lineOnly = await invoke(tool, "0", {
+      pattern: "foo\\nbar",
+      literal: false,
+      anchors: true,
+    });
     assert.equal(lineOnly.isError, undefined);
     assert.equal(grepCounts(lineOnly).matches, 0);
     const multiline = await invoke(
       tool,
       "0",
-      { pattern: "foo\\nbar", literal: false, multiline: true },
+      { pattern: "foo\\nbar", literal: false, anchors: true, multiline: true },
       undefined,
       undefined,
     );
@@ -238,17 +261,25 @@ test("real rg separates exact text from regex", async () => {
     for (const pattern of ["(?i:^foo$)", "(?<name>foo)$"].filter((source) =>
       hostCompiles(source),
     )) {
-      const result = await invoke(tool, "regex", { pattern, literal: false });
+      const result = await invoke(tool, "regex", { pattern, literal: false, anchors: true });
       assert.match(result.content[0].text, /§foo/);
     }
-    const regex = await invoke(tool, "regex-punctuation", { pattern: "foo(0)", literal: false });
+    const regex = await invoke(tool, "regex-punctuation", {
+      pattern: "foo(0)",
+      literal: false,
+      anchors: true,
+    });
     assert.match(regex.content[0].text, /§foo0/);
     assert.doesNotMatch(regex.content[0].text, /§foo\(0\)/);
     for (const pattern of ["foo(0)", "queueTool(", "foo(?=bar)"]) {
-      const result = await invoke(tool, "literal", { pattern, literal: true });
+      const result = await invoke(tool, "literal", { pattern, literal: true, anchors: true });
       assert.ok(result.content[0].text.includes(`${ROW_SEPARATOR}${pattern}`));
     }
-    const missing = await invoke(tool, "no-match", { pattern: "missing(", literal: true });
+    const missing = await invoke(tool, "no-match", {
+      pattern: "missing(",
+      literal: true,
+      anchors: true,
+    });
     assert.equal(grepCounts(missing).matches, 0);
     assert.equal(missing.isError, undefined);
   } finally {
@@ -264,7 +295,7 @@ test("real rg keeps CRLF line-end anchors with regex OR matching", async () => {
     const ending = await invoke(
       tool,
       "0",
-      { pattern: "beta$", literal: false },
+      { pattern: "beta$", literal: false, anchors: true },
       undefined,
       undefined,
     );
@@ -273,7 +304,7 @@ test("real rg keeps CRLF line-end anchors with regex OR matching", async () => {
     const alternatives = await invoke(
       tool,
       "0",
-      { pattern: ["beta$", "alpha only"], literal: false },
+      { pattern: ["beta$", "alpha only"], literal: false, anchors: true },
       undefined,
       undefined,
     );
@@ -295,7 +326,7 @@ test("real rg finds a late OR match and respects the line limit", async () => {
     const result = await invoke(
       tool,
       "0",
-      { pattern: ["foo keep", "missing"], literal: true, limit: 1 },
+      { pattern: ["foo keep", "missing"], literal: true, anchors: true, limit: 1 },
       undefined,
       undefined,
     );
@@ -384,7 +415,7 @@ test("directory searches respect ignores but explicit files and hidden files rem
     const normal = await invoke(
       tool,
       "0",
-      { literal: true, pattern: "needle" },
+      { literal: true, anchors: true, pattern: "needle" },
       undefined,
       undefined,
     );
@@ -392,7 +423,7 @@ test("directory searches respect ignores but explicit files and hidden files rem
     const explicit = await invoke(
       tool,
       "0",
-      { literal: true, pattern: "needle", path: ignored },
+      { literal: true, anchors: true, pattern: "needle", path: ignored },
       undefined,
       undefined,
     );
@@ -400,7 +431,7 @@ test("directory searches respect ignores but explicit files and hidden files rem
     const excluded = await invoke(
       tool,
       "0",
-      { literal: true, pattern: "needle", path: ignored, glob: "!ignored.txt" },
+      { literal: true, anchors: true, pattern: "needle", path: ignored, glob: "!ignored.txt" },
       undefined,
       undefined,
     );
@@ -409,7 +440,7 @@ test("directory searches respect ignores but explicit files and hidden files rem
     const hidden = await invoke(
       tool,
       "0",
-      { literal: true, pattern: "needle" },
+      { literal: true, anchors: true, pattern: "needle" },
       undefined,
       undefined,
     );
@@ -437,6 +468,7 @@ test("gitignored directory → root traversal skips it and an explicit directory
     const result = await callTool(tool, {
       path,
       literal: true,
+      anchors: true,
       pattern: "needle",
       outputMode: "files",
     });
@@ -494,6 +526,7 @@ test("named directory → nested ignores, .git and links still limit traversal",
       const result = await callTool(tool, {
         path: [path],
         literal: true,
+        anchors: true,
         pattern: ["needle"],
         outputMode: "files",
       });
@@ -531,6 +564,7 @@ test("directory traversal with caller globs → excludes .git while an explicit 
       glob,
       multiline,
       literal: true,
+      anchors: true,
       pattern: "needle",
       outputMode: "files",
     });
@@ -571,6 +605,7 @@ test("case-variant candidate paths → deduplicate aliases while retaining disti
         path: [first, variant, later],
         pattern: [pattern],
         literal: false,
+        anchors: true,
         multiline,
         outputMode: "count",
         limit,
@@ -606,6 +641,7 @@ test("explicit file with different case and a glob → admits the same file on a
     path: requested,
     glob: "*.txt",
     literal: true,
+    anchors: true,
     pattern: "needle",
   });
   assert.equal(result.isError, undefined, JSON.stringify(reportOf(result, "grep")));
@@ -654,6 +690,7 @@ test("explicit file with a dangling sibling link and a glob → returns complete
         path,
         glob: "*.txt",
         literal: true,
+        anchors: true,
         pattern: "needle",
       });
       assert.match(listingDiagnostics, /broken\.txt/);
@@ -679,6 +716,7 @@ test("explicit file paths obey ordered glob filters without inheriting ignore ru
       "0",
       {
         literal: true,
+        anchors: true,
         pattern: "needle",
         path: [kept, excluded, ignored],
         glob: ["*.ts", "!**/*.test.ts"],
@@ -693,7 +731,7 @@ test("explicit file paths obey ordered glob filters without inheriting ignore ru
     const none: any = await invoke(
       tool,
       "0",
-      { literal: true, pattern: "needle", path: excluded, glob: "!**/*.test.ts" },
+      { literal: true, anchors: true, pattern: "needle", path: excluded, glob: "!**/*.test.ts" },
       undefined,
       undefined,
     );
@@ -714,9 +752,9 @@ test("grep glob with a directory component → resolves from the tool workspace"
   await writeFile(join(cwd, "src", "a.ts"), "hit\n");
   const tool = makeGrepOverride(cwd, DEFAULT_CONFIG);
   for (const [mode, query] of [
-    ["line", { pattern: ["hit"], literal: true }],
-    ["file prefilter", { pattern: ["hit"], literal: true, multiline: true }],
-    ["all files", { pattern: ["^...$"], literal: false, multiline: true }],
+    ["line", { pattern: ["hit"], literal: true, anchors: true }],
+    ["file prefilter", { pattern: ["hit"], literal: true, anchors: true, multiline: true }],
+    ["all files", { pattern: ["^...$"], literal: false, anchors: true, multiline: true }],
   ] as const) {
     for (const searchPath of [".", "src/a.ts"]) {
       await t.test(`${mode}: ${searchPath}`, async () => {
@@ -741,6 +779,7 @@ test("grep glob with a directory component → resolves from the tool workspace"
     const result = await callTool(tool, {
       pattern: ["hit"],
       literal: true,
+      anchors: true,
       glob: ["*"],
       path: [outside, "-"],
       outputMode: "files",
@@ -777,7 +816,7 @@ test("directory traversal skips symlinks but explicit linked directories and fil
     const hidden: any = await invoke(
       grep,
       "0",
-      { literal: true, pattern: "needle" },
+      { literal: true, anchors: true, pattern: "needle" },
       undefined,
       undefined,
     );
@@ -785,6 +824,7 @@ test("directory traversal skips symlinks but explicit linked directories and fil
     const linkedDirectory = await callTool(grep, {
       path: link,
       literal: true,
+      anchors: true,
       pattern: "needle",
       outputMode: "files",
     });
@@ -799,7 +839,7 @@ test("directory traversal skips symlinks but explicit linked directories and fil
     const found: any = await invoke(
       grep,
       "0",
-      { literal: true, pattern: "needle", path: join(link, "linked.txt") },
+      { literal: true, anchors: true, pattern: "needle", path: join(link, "linked.txt") },
       undefined,
       undefined,
     );
@@ -830,7 +870,7 @@ test("unbounded lookbehind → native JS matches after rg discovery", async (t) 
   t.after(() => rm(directory, { recursive: true, force: true }));
   await writeFile(join(directory, "fixture.txt"), "aaab\n");
   const tool = makeGrepOverride(directory, DEFAULT_CONFIG);
-  const result = await invoke(tool, "0", { pattern: "(?<=a+)b", literal: false });
+  const result = await invoke(tool, "0", { pattern: "(?<=a+)b", literal: false, anchors: true });
   assert.equal(result.isError, undefined, JSON.stringify(reportOf(result, "grep")));
   assert.equal(grepCounts(result).matches, 1);
 });
@@ -843,7 +883,7 @@ test("line-based grep uses context for display but never matches across CRLF", a
     const context = await invoke(
       tool,
       "0",
-      { literal: true, pattern: "alpha", context: 1 },
+      { literal: true, anchors: true, pattern: "alpha", context: 1 },
       undefined,
       undefined,
     );
@@ -855,14 +895,14 @@ test("line-based grep uses context for display but never matches across CRLF", a
       ["alpha\\nbeta", false],
       ["alpha\nbeta", true],
     ] as const) {
-      const result = await invoke(tool, "0", { pattern, literal });
+      const result = await invoke(tool, "0", { pattern, literal, anchors: true });
       assert.equal(result.isError, undefined);
       assert.equal(grepCounts(result).matches, 0);
     }
     const limited = await invoke(
       tool,
       "0",
-      { literal: true, pattern: ["alpha", "beta"], outputMode: "count", limit: 1 },
+      { literal: true, anchors: true, pattern: ["alpha", "beta"], outputMode: "count", limit: 1 },
       undefined,
       undefined,
     );
@@ -882,7 +922,7 @@ test("multiline grep anchors CRLF spans and counts overlapping physical lines on
     const regex = await invoke(
       tool,
       "0",
-      { pattern: "alpha\\nbeta", path: file, literal: false, multiline: true },
+      { pattern: "alpha\\nbeta", path: file, literal: false, anchors: true, multiline: true },
       undefined,
       undefined,
     );
@@ -892,7 +932,7 @@ test("multiline grep anchors CRLF spans and counts overlapping physical lines on
     const literal = await invoke(
       tool,
       "0",
-      { pattern: "alpha\nbeta", path: file, literal: true, multiline: true },
+      { pattern: "alpha\nbeta", path: file, literal: true, anchors: true, multiline: true },
       undefined,
       undefined,
     );
@@ -900,7 +940,13 @@ test("multiline grep anchors CRLF spans and counts overlapping physical lines on
     const overlapping = await invoke(
       tool,
       "0",
-      { pattern: ["alpha\\nbeta", "beta\\ngamma"], path: file, multiline: true, literal: false },
+      {
+        pattern: ["alpha\\nbeta", "beta\\ngamma"],
+        path: file,
+        multiline: true,
+        literal: false,
+        anchors: true,
+      },
       undefined,
       undefined,
     );
@@ -911,6 +957,7 @@ test("multiline grep anchors CRLF spans and counts overlapping physical lines on
       {
         pattern: "alpha[\\w\\s]*gamma",
         literal: false,
+        anchors: true,
         path: file,
         multiline: true,
         outputMode: "count",
@@ -929,6 +976,7 @@ test("multiline grep anchors CRLF spans and counts overlapping physical lines on
       {
         pattern: "alpha\\nbeta",
         literal: false,
+        anchors: true,
         path: file,
         multiline: true,
         outputMode: "files",
@@ -942,7 +990,7 @@ test("multiline grep anchors CRLF spans and counts overlapping physical lines on
     const boundary = await invoke(
       tool,
       "0",
-      { pattern: "alpha\\n", path: file, multiline: true, literal: false },
+      { pattern: "alpha\\n", path: file, multiline: true, literal: false, anchors: true },
       undefined,
       undefined,
     );
@@ -972,7 +1020,13 @@ test("multiline grep preserves BOM and standalone CR while normalizing CRLF", as
     const result = await invoke(
       tool,
       "0",
-      { pattern: "alpha\\rsolo\\nbeta", path: file, multiline: true, literal: false },
+      {
+        pattern: "alpha\\rsolo\\nbeta",
+        path: file,
+        multiline: true,
+        literal: false,
+        anchors: true,
+      },
       undefined,
       undefined,
     );
@@ -982,7 +1036,7 @@ test("multiline grep preserves BOM and standalone CR while normalizing CRLF", as
     const literal = await invoke(
       tool,
       "0",
-      { pattern: "alpha\rsolo\r\nbeta", path: file, multiline: true, literal: true },
+      { pattern: "alpha\rsolo\r\nbeta", path: file, multiline: true, literal: true, anchors: true },
       undefined,
       undefined,
     );
@@ -1001,7 +1055,7 @@ test("multiline grep anchors empty lines and line-start zero-width matches", asy
     const span = await invoke(
       tool,
       "0",
-      { pattern: "alpha\\n\\nbeta", path: file, multiline: true, literal: false },
+      { pattern: "alpha\\n\\nbeta", path: file, multiline: true, literal: false, anchors: true },
       undefined,
       undefined,
     );
@@ -1010,7 +1064,7 @@ test("multiline grep anchors empty lines and line-start zero-width matches", asy
     const starts = await invoke(
       tool,
       "0",
-      { pattern: "^", path: file, multiline: true, literal: false },
+      { pattern: "^", path: file, multiline: true, literal: false, anchors: true },
       undefined,
       undefined,
     );
@@ -1034,7 +1088,7 @@ test("multiline zero-width EOF stays on the last existing physical line", {
       const result = await invoke(
         tool,
         "0",
-        { pattern: "(?-m:$)", path: file, multiline: true, literal: false },
+        { pattern: "(?-m:$)", path: file, multiline: true, literal: false, anchors: true },
         undefined,
         undefined,
       );
@@ -1058,7 +1112,13 @@ test("files and count modes aggregate only matching lines inside the limit", asy
     await writeFile(first, "needle needle\nneedle\n");
     await writeFile(second, "needle\n");
     const tool = makeGrepOverride(directory, DEFAULT_CONFIG);
-    const query = { literal: true, pattern: "needle", path: [first, second], limit: 1 };
+    const query = {
+      literal: true,
+      anchors: true,
+      pattern: "needle",
+      path: [first, second],
+      limit: 1,
+    };
     const files = await invoke(
       tool,
       "files",
@@ -1113,7 +1173,7 @@ test("real rg accepts wildcard-only regexes and preserves limits and literal mod
       const result: any = await invoke(
         tool,
         "count",
-        { pattern, literal: false, outputMode: "count" },
+        { pattern, literal: false, anchors: true, outputMode: "count" },
         undefined,
         undefined,
       );
@@ -1123,7 +1183,7 @@ test("real rg accepts wildcard-only regexes and preserves limits and literal mod
     const limited: any = await invoke(
       tool,
       "limited",
-      { pattern: "[\\w.*]*", literal: false, limit: 1 },
+      { pattern: "[\\w.*]*", literal: false, anchors: true, limit: 1 },
       undefined,
       undefined,
     );
@@ -1132,7 +1192,7 @@ test("real rg accepts wildcard-only regexes and preserves limits and literal mod
     const literal: any = await invoke(
       tool,
       "literal",
-      { pattern: ".*", literal: true },
+      { pattern: ".*", literal: true, anchors: true },
       undefined,
       undefined,
     );
@@ -1162,9 +1222,13 @@ test("tools share physical lines and anchors across text representations", async
         mode: index === 0 ? "create" : "overwrite",
       });
       assert.equal(await readFile(file, "utf8"), before);
-      const read = await call(makeReadOverride(directory, DEFAULT_CONFIG), { path: file });
+      const read = await call(makeReadOverride(directory, DEFAULT_CONFIG), {
+        path: file,
+        anchors: true,
+      });
       const grep = await call(makeGrepOverride(directory, DEFAULT_CONFIG), {
         literal: true,
+        anchors: true,
         path: file,
         pattern: "old",
         context: 2,
@@ -1199,9 +1263,9 @@ test("long-line previews preserve full-line anchors across literal and JavaScrip
     await writeFile(join(directory, "long.txt"), `${long}\r\nfollow\r\n${context}\r\n`);
     const tool = makeGrepOverride(directory, DEFAULT_CONFIG);
     for (const params of [
-      { literal: true, pattern: "NEEDLE" },
-      { pattern: ["NEEDLE", "tail"], literal: true },
-      { pattern: "NEEDLE(?:tail)+", literal: false },
+      { literal: true, anchors: true, pattern: "NEEDLE" },
+      { pattern: ["NEEDLE", "tail"], literal: true, anchors: true },
+      { pattern: "NEEDLE(?:tail)+", literal: false, anchors: true },
     ]) {
       const result: any = await invoke(
         tool,
@@ -1244,7 +1308,7 @@ test("all text tools share logical CRLF matching, anchors, and mutation separato
       cwd: directory,
     } as ExtensionContext);
     assert.equal(await readFile(path, "utf8"), before);
-    const observed = await invoke(read, "read", { path }, undefined, undefined, {
+    const observed = await invoke(read, "read", { path, anchors: true }, undefined, undefined, {
       cwd: directory,
     } as ExtensionContext);
     assert.ok(observed.content[0].type === "text");
@@ -1252,8 +1316,8 @@ test("all text tools share logical CRLF matching, anchors, and mutation separato
       .split("\n")
       .filter((line: string) => /^\d+#[0-9A-Z]+§/.test(line));
     for (const query of [
-      { pattern: ["alpha", "beta"], literal: true },
-      { pattern: "alpha|beta", literal: false },
+      { pattern: ["alpha", "beta"], literal: true, anchors: true },
+      { pattern: "alpha|beta", literal: false, anchors: true },
     ]) {
       const found = await invoke(grep, "grep", { path, ...query }, undefined, undefined);
       assert.ok(found.content[0].text.includes(rows[1]), JSON.stringify(query));
@@ -1262,7 +1326,7 @@ test("all text tools share logical CRLF matching, anchors, and mutation separato
     const contextual = await invoke(
       grep,
       "grep",
-      { literal: true, path, pattern: "alpha", context: 1 },
+      { literal: true, anchors: true, path, pattern: "alpha", context: 1 },
       undefined,
       undefined,
     );
@@ -1272,7 +1336,7 @@ test("all text tools share logical CRLF matching, anchors, and mutation separato
     const carriage = await invoke(
       grep,
       "grep",
-      { path, pattern: "\\r", literal: false },
+      { path, pattern: "\\r", literal: false, anchors: true },
       undefined,
       undefined,
     );
@@ -1281,7 +1345,7 @@ test("all text tools share logical CRLF matching, anchors, and mutation separato
     const standaloneEnd = await invoke(
       grep,
       "grep",
-      { path, pattern: "CR\\r$", literal: false },
+      { path, pattern: "CR\\r$", literal: false, anchors: true },
       undefined,
       undefined,
     );
@@ -1372,7 +1436,7 @@ test("visible source escapes remain readable and searchable while real CRLF stay
     const read = await invoke(
       makeReadOverride(directory, DEFAULT_CONFIG),
       "read",
-      { path },
+      { path, anchors: true },
       undefined,
       undefined,
       {
@@ -1383,8 +1447,8 @@ test("visible source escapes remain readable and searchable while real CRLF stay
     assert.ok(read.content[0].text.includes(String.raw`const eol = "\r\n";`));
     const grep = makeGrepOverride(directory, DEFAULT_CONFIG);
     for (const query of [
-      { pattern: String.raw`\r\n`, literal: true },
-      { pattern: String.raw`\\r\\n`, literal: false },
+      { pattern: String.raw`\r\n`, literal: true, anchors: true },
+      { pattern: String.raw`\\r\\n`, literal: false, anchors: true },
     ]) {
       const result = await invoke(grep, "grep", { path, ...query }, undefined, undefined);
       assert.ok(result.content[0].text.includes(String.raw`const eol = "\r\n";`));
@@ -1427,7 +1491,14 @@ test("grep retains original paths and ignores unmatched invalid UTF-8 across man
     const result = await invoke(
       grep,
       "grep",
-      { path: directory, pattern: "--", literal: true, outputMode: "count", limit: 100 },
+      {
+        path: directory,
+        pattern: "--",
+        literal: true,
+        anchors: true,
+        outputMode: "count",
+        limit: 100,
+      },
       undefined,
       undefined,
     );
@@ -1458,7 +1529,7 @@ test("NUL files are silently skipped across search scopes and output modes", asy
         const skipped = await invoke(
           grep,
           "binary",
-          { path: binary, pattern: "needle", literal: true, outputMode, multiline },
+          { path: binary, pattern: "needle", literal: true, anchors: true, outputMode, multiline },
           undefined,
           undefined,
         );
@@ -1467,7 +1538,15 @@ test("NUL files are silently skipped across search scopes and output modes", asy
         const result = await invoke(
           grep,
           "directory",
-          { path: directory, pattern: "needle", literal: true, outputMode, multiline, limit: 1 },
+          {
+            path: directory,
+            pattern: "needle",
+            literal: true,
+            anchors: true,
+            outputMode,
+            multiline,
+            limit: 1,
+          },
           undefined,
           undefined,
         );
@@ -1498,7 +1577,7 @@ test("invalid UTF-8 matches use plain previews while valid files retain edit anc
       const result = await invoke(
         grep,
         "preview",
-        { path: invalid, pattern: "needle", literal: true, context: 1 },
+        { path: invalid, pattern: "needle", literal: true, anchors: true, context: 1 },
         undefined,
         undefined,
       );
@@ -1513,7 +1592,7 @@ test("invalid UTF-8 matches use plain previews while valid files retain edit anc
     const mixed = await invoke(
       grep,
       "mixed",
-      { path: directory, pattern: "needle", literal: true },
+      { path: directory, pattern: "needle", literal: true, anchors: true },
       undefined,
       undefined,
     );
@@ -1523,7 +1602,7 @@ test("invalid UTF-8 matches use plain previews while valid files retain edit anc
       const result = await invoke(
         grep,
         "summary",
-        { path: directory, pattern: "needle", literal: true, outputMode },
+        { path: directory, pattern: "needle", literal: true, anchors: true, outputMode },
         undefined,
         undefined,
       );
@@ -1535,7 +1614,13 @@ test("invalid UTF-8 matches use plain previews while valid files retain edit anc
     const multiline = await invoke(
       grep,
       "multiline",
-      { path: invalid, pattern: "needle[\\w ]*\\nafter", literal: false, multiline: true },
+      {
+        path: invalid,
+        pattern: "needle[\\w ]*\\nafter",
+        literal: false,
+        anchors: true,
+        multiline: true,
+      },
       undefined,
       undefined,
     );
@@ -1571,6 +1656,7 @@ test("grep paths with input shorthand or literal separators still edit the searc
             path: pathToFileURL(file).href,
             pattern: "needle",
             literal: true,
+            anchors: true,
             outputMode,
           });
           const text = result.content[0].text;
@@ -1607,7 +1693,7 @@ test("Windows namespace path in missing → passing it back preserves matches fr
     const present = "present.txt";
     await writeFile(join(directory, present), "needle\n");
     const tool = makeGrepOverride(directory, DEFAULT_CONFIG);
-    const args = { literal: true, pattern: ["needle"] };
+    const args = { literal: true, anchors: true, pattern: ["needle"] };
     const missing = toNamespacedPath(join(directory, "missing.txt"));
     const first = await callTool(tool, { ...args, path: [present, missing] });
     assert.equal(first.isError, undefined);
@@ -1648,6 +1734,7 @@ test("Windows localhost share → grep paths round-trip and native read opens th
     const result = await callTool(makeGrepOverride(share, DEFAULT_CONFIG), {
       pattern: ["needle"],
       literal: true,
+      anchors: true,
       outputMode: "files",
     });
     assert.equal(result.isError, undefined);
@@ -1658,7 +1745,7 @@ test("Windows localhost share → grep paths round-trip and native read opens th
     assert.deepEqual(reread.content[0], { type: "text", text: "needle" });
   });
   await t.test("NUL file is read through native read", async () => {
-    const result = await callTool(read, { path: "data.bin" });
+    const result = await callTool(read, { path: "data.bin", anchors: true });
     assert.equal(result.isError, undefined, JSON.stringify(result.content));
     assert.equal(result.details?.nativeRead, true);
     assert.deepEqual(result.content[0], { type: "text", text: "original\0bytes\n" });
@@ -1680,6 +1767,7 @@ test("literal LF and CRLF queries match original valid and invalid UTF-8 files a
           path: directory,
           pattern: "alpha\r\nbeta",
           literal: true,
+          anchors: true,
           multiline: true,
           outputMode,
         });
@@ -1698,6 +1786,7 @@ test("literal LF and CRLF queries match original valid and invalid UTF-8 files a
           path: directory,
           pattern: "alpha\nbeta",
           literal: true,
+          anchors: true,
           multiline: true,
           outputMode,
         });

@@ -199,7 +199,10 @@ test("write reports changed freshness when then_run changes the target", async (
     const text = result.content.map((block: any) => block.text).join("\n");
     assert.doesNotMatch(text, /revision:|[0-9a-f]{64}/i);
     assert.equal(reportOf(result, "write")?.freshness, "changed");
-    assert.match(reportOf(result, "write")?.next ?? "", /Read the file before further edits/);
+    assert.match(
+      reportOf(result, "write")?.next ?? "",
+      /Read the file with anchors: true before further edits/,
+    );
     assert.deepEqual(reportOf(result, "write")?.then_run, { status: "succeeded" });
     assert.equal(commandOutput(result), "checked");
     assert.doesNotMatch(text, /\b1#[0-9A-Z]+\b/);
@@ -253,5 +256,8 @@ test("write preserves command failure and changed freshness", async () =>
     );
     assert.equal(reportOf(result, "write")?.freshness, "changed");
     assert.equal(reportOf(result, "write")?.then_run?.status, "failed");
-    assert.match(reportOf(result, "write")?.next ?? "", /Read the file before further edits/);
+    assert.match(
+      reportOf(result, "write")?.next ?? "",
+      /Read the file with anchors: true before further edits/,
+    );
   }));

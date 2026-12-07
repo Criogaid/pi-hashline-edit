@@ -590,7 +590,7 @@ test("grep files mode with header-like and anchor-like names → preserves compl
     { isPartial: false, expanded: true },
     theme,
     {
-      args: { pattern: ["needle"], literal: true, outputMode: "files" },
+      args: { pattern: ["needle"], literal: true, anchors: true, outputMode: "files" },
       toolCallId: "test",
       invalidate() {},
       lastComponent: undefined,
@@ -691,7 +691,7 @@ test("terminal controls in grep output → display as literal escapes", async (t
         {
           ...options,
           ...hints,
-          args: { pattern: ["needle"], literal: true, outputMode },
+          args: { pattern: ["needle"], literal: true, anchors: true, outputMode },
           argsComplete: true,
           cwd,
           executionStarted: true,
@@ -1044,7 +1044,7 @@ test("delegated NUL read returns only {} → renders the payload on replay", asy
   initTheme("dark");
   const { cwd } = await openTestSession(t, { tools: [] });
   const tool = makeReadOverride(cwd, DEFAULT_CONFIG);
-  const args = { path: "nul.txt", offset: 2 };
+  const args = { path: "nul.txt", offset: 2, anchors: true };
   await writeFile(join(cwd, args.path), "first\0\n{}");
 
   const result = await callTool(tool, args);

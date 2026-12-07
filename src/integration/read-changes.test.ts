@@ -49,7 +49,9 @@ test("read or grep scan truncated across a UTF-8 sequence → reports file chang
       syncBuiltinESMExports();
       try {
         const args =
-          tool.name === "read" ? { path, limit: 1 } : { path, pattern: "head", literal: true };
+          tool.name === "read"
+            ? { path, limit: 1, anchors: true }
+            : { path, pattern: "head", literal: true, anchors: true };
         await expectToolFailure(
           callTool(tool, args),
           tool.name === "read" ? "FILE_CHANGED" : "SEARCH_INCOMPLETE",

@@ -64,7 +64,7 @@ test("SDK cwd differs from process cwd → project settings and relative tools u
   await session.bindExtensions({ onError: ({ error }) => assert.fail(error) });
   const read = session.getToolDefinition("read");
   assert.ok(read);
-  const result = await callTool(read, { path: "workspace.txt" }, { ctx: { cwd } });
+  const result = await callTool(read, { path: "workspace.txt", anchors: true }, { ctx: { cwd } });
   const anchor = `1#${computeLineHash(1, "from the SDK workspace", 8)}`;
   assert.ok(
     result.content.some((block) => block.type === "text" && block.text.includes(anchor)),
@@ -163,8 +163,8 @@ test("registered tools retain their configuration when another tool set is regis
           const path = `${hashLen}-${name}.txt`;
           await writeFile(join(directory, path), "before\n");
           const params = {
-            read: { path },
-            grep: { path, pattern: "before", literal: true },
+            read: { path, anchors: true },
+            grep: { path, pattern: "before", literal: true, anchors: true },
             edit: {
               path,
               steps: [
@@ -218,7 +218,7 @@ test("registered tools retain their configuration when another tool set is regis
           const path = `${hashLen}-read-settings.txt`;
           const lines = ["first", "second", "third"];
           await writeFile(join(directory, path), `${lines.join("\n")}\n`);
-          const result = await callTool(tool, { path });
+          const result = await callTool(tool, { path, anchors: true });
           assert.equal(result.content[0].type, "text");
           assert.deepEqual(
             result.content[0].text.split("\n").filter((line: string) => /^\d+#/.test(line)),
@@ -233,7 +233,7 @@ test("registered tools retain their configuration when another tool set is regis
 
           const wide = "界".repeat(500);
           await writeFile(join(directory, path), `${wide}\n`);
-          const bounded = await callTool(tool, { path });
+          const bounded = await callTool(tool, { path, anchors: true });
           assert.equal(bounded.content[0].type, "text");
           if (read.maxKiB === 1) {
             const maxBytes = read.maxKiB * 1024;
@@ -271,7 +271,12 @@ test("registered tools retain their configuration when another tool set is regis
             "after three",
           ];
           await writeFile(join(directory, path), `${lines.join("\n")}\n`);
-          const result = await callTool(tool, { path, pattern: "needle", literal: true });
+          const result = await callTool(tool, {
+            path,
+            pattern: "needle",
+            literal: true,
+            anchors: true,
+          });
           assert.equal(result.content[0].type, "text");
           assert.deepEqual(
             result.content[0].text.split("\n").filter((line: string) => /^\d+#/.test(line)),

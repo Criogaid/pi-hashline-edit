@@ -39,7 +39,14 @@ try {
     budgets: () => outputBudgetsFor(undefined),
   }).execute(
     "bench",
-    { path: [directory], pattern: ["needle"], literal: true, limit: files, context: 0 },
+    {
+      path: [directory],
+      pattern: ["needle"],
+      literal: true,
+      anchors: true,
+      limit: files,
+      context: 0,
+    },
     undefined,
   );
   sample();

@@ -22,6 +22,17 @@ export type CheckArguments<Parsed> = (args: unknown, report: ReportArgumentIssue
 
 export const noArgumentProduct = () => {};
 
+/** Validate the selector as supplied, before Pi can coerce it to a boolean. */
+export function checkRawAnchors(args: unknown, report: ReportArgumentIssue): void {
+  if (
+    typeof args === "object" &&
+    args !== null &&
+    "anchors" in args &&
+    typeof args.anchors !== "boolean"
+  )
+    report("anchors", "must be a boolean (true or false)");
+}
+
 /**
  * Report V8's diagnostics for a rule's flags and, in regex mode, for each pattern that
  * buildRegex would reject. Invalid flags stop the check, since every pattern compiles with
@@ -165,6 +176,7 @@ export function createArgumentBoundary<T extends TObject, Parsed>(
   cwd: string,
   budgets: OutputBudgetProvider,
   check: CheckArguments<Parsed>,
+  checkRaw?: (args: unknown, report: ReportArgumentIssue) => void,
 ) {
   const validator = compile(parameters, COMPILE_OPTIONS);
 
@@ -175,12 +187,13 @@ export function createArgumentBoundary<T extends TObject, Parsed>(
     return copy;
   }
 
-  function verdict(checked: unknown) {
+  function verdict(checked: unknown, raw?: unknown) {
     const schemaFailed = !withArgumentError(() => validator.check(checked), budgets);
     const issues: ArgumentIssue[] = [];
     const report: ReportArgumentIssue = (field, reason, fix) => {
       issues.push(fix === undefined ? { field, reason } : { field, reason, fix });
     };
+    if (raw !== undefined) checkRaw?.(raw, report);
     const build = check(checked, report);
     const locals = parsePathArguments(checked, report);
     if (!schemaFailed && issues.length === 0) return { build, locals };
@@ -197,7 +210,10 @@ export function createArgumentBoundary<T extends TObject, Parsed>(
   return {
     prepareArguments(args: unknown): Static<T> {
       const raw = snapshot(args);
-      verdict(withArgumentError(() => validator.coerce(raw), budgets));
+      verdict(
+        withArgumentError(() => validator.coerce(raw), budgets),
+        raw,
+      );
       // Coercion is copy-on-write. Pi applies it to this snapshot before passing args to hooks.
       return raw as Static<T>;
     },

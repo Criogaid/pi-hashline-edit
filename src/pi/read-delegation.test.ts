@@ -73,7 +73,7 @@ test("read delegation → only images and NUL use native read on the canonical t
     ] as const) {
       await t.test(name, async () => {
         const before = execute.mock.callCount();
-        const result = await callTool(tool, { path: "nul.txt" }, { signal });
+        const result = await callTool(tool, { path: "nul.txt", anchors: true }, { signal });
         assert.equal(result.details?.nativeRead, true);
         assert.equal(execute.mock.callCount(), before + 1);
         assert.equal(execute.mock.calls.at(-1)?.arguments[3], signal);
@@ -94,7 +94,7 @@ test("read delegation → only images and NUL use native read on the canonical t
         await writeFile(join(dir, name.replace("\u202f", " ")), "wrong normalized target");
         const result = await callTool(
           tool,
-          { path: pathToFileURL(join(dir, name)).href },
+          { path: pathToFileURL(join(dir, name)).href, anchors: true },
           { ctx: { cwd: other } },
         );
         assert.equal(result.isError, undefined);
@@ -107,7 +107,11 @@ test("read delegation → only images and NUL use native read on the canonical t
             bytes.toString(),
           );
       }
-      const result = await callTool(tool, { path: "@nul.txt" }, { ctx: { cwd: other } });
+      const result = await callTool(
+        tool,
+        { path: "@nul.txt", anchors: true },
+        { ctx: { cwd: other } },
+      );
       assert.equal(result.isError, undefined);
       assert.equal(
         result.content[0]?.type === "text" && result.content[0].text,
@@ -123,7 +127,7 @@ test("read delegation → only images and NUL use native read on the canonical t
       await writeFile(target, "original\0target");
       await writeFile(join(dir, "shot 9\u202fAM.txt"), "wrong variant");
       beforeNative = () => rm(target);
-      const result = await callTool(tool, { path: "shot 9 AM.txt" });
+      const result = await callTool(tool, { path: "shot 9 AM.txt", anchors: true });
       beforeNative = undefined;
       assert.equal(result.isError, true);
       assert.equal(reportOf(result, "read")?.error, "PATH_NOT_FOUND");

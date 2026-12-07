@@ -53,6 +53,7 @@ test("Cartesian literal mode × case override × line mode × bytes → the real
       for (const ignoreCase of [false, true]) {
         for (const multiline of [false, true]) {
           const params = {
+            anchors: true,
             pattern,
             literal,
             ignoreCase,

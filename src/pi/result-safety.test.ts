@@ -102,7 +102,8 @@ test("edit and replace commands change or remove the file → withhold anchors a
       assert.equal(report?.freshness, state);
       assert.equal(report?.publication, "PUBLISHED");
       if (state === "missing") assert.equal(report?.next, undefined);
-      else assert.match(report?.next ?? "", /Read the file before further edits/);
+      else
+        assert.match(report?.next ?? "", /Read the file with anchors: true before further edits/);
       assert.equal(report?.then_run?.status, fails ? "failed" : "succeeded");
       assert.equal(commandOutput(result), fails ? "command failed" : "done");
       assert.equal(result.content.length, 2);
@@ -465,7 +466,8 @@ test("delete and append change only line endings → publishes with an empty dif
         report?.then_run?.status,
         mode === "command" ? "succeeded" : mode === "stale" ? "skipped" : undefined,
       );
-      if (mode === "stale") assert.match(report?.next ?? "", /Read the file before further edits/);
+      if (mode === "stale")
+        assert.match(report?.next ?? "", /Read the file with anchors: true before further edits/);
       else assert.equal(report?.next, undefined);
       assert.equal(commands, mode === "command" ? 1 : 0);
       assert.equal(
@@ -522,7 +524,7 @@ test("no-op Fusion still detects external changes and reports command failures",
         else
           assert.match(
             reportOf(result, tool.name)?.next ?? "",
-            /Read the file before further edits/,
+            /Read the file with anchors: true before further edits/,
           );
       }
     }

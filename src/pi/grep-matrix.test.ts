@@ -40,6 +40,7 @@ test("Cartesian JS syntax × case override → tool entry agrees with V8 before 
       const params = {
         pattern,
         literal: false,
+        anchors: true,
         ...(ignoreCase === undefined ? {} : { ignoreCase }),
       };
       const result = callTool(tool, params);
