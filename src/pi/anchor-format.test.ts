@@ -85,12 +85,9 @@ test("display row parsing accepts plain and anchored rows without changing their
   });
   assert.deepEqual(parseDisplayRow(plainRow(9, "a\rb")), { lineNo: "9", content: "a␍b" });
   assert.deepEqual(parseDisplayRow("1§"), { lineNo: "1", content: "" });
-  for (const row of ["12#GF│text", "12│text"]) {
-    assert.deepEqual(parseDisplayRow(row), { lineNo: "12", content: "text" });
-  }
 });
 
-test("display row parsing rejects headers, notices, and invalid line references", () => {
+test("display row parsing rejects malformed rows, headers, and notices", () => {
   for (const row of [
     "",
     "file.txt · 2 matches",
@@ -101,6 +98,8 @@ test("display row parsing rejects headers, notices, and invalid line references"
     "-1§text",
     " 1§text",
     "1:text",
+    "12│text",
+    "12#GF│text",
     "0#ABCD§text",
     "01#ABCD§text",
     "1#A§text",

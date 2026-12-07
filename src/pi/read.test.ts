@@ -603,38 +603,6 @@ test("read renders native content without interpreting anchor-like prefixes", as
     }
   }));
 
-test("recorded read row with the legacy separator → the expanded card preserves the body", () => {
-  const cwd = process.cwd();
-  const { renderResult } = makeReadOverride(cwd, DEFAULT_CONFIG);
-  assert.ok(renderResult);
-  const result = {
-    content: [{ type: "text" as const, text: "old.txt · 12 lines (from line 12)\n12#GF│text §│|" }],
-    details: undefined,
-  };
-  const rendered = renderResult(result, { expanded: true, isPartial: false }, stubTheme, {
-    args: { path: "old.txt" },
-    toolCallId: "replayed-read",
-    cwd,
-    state: {},
-    invalidate() {},
-    lastComponent: undefined,
-    executionStarted: true,
-    durationMs: undefined,
-    outputPad: 1,
-    keyText: () => "",
-    keyHint: (_key, description) => description,
-    argsComplete: true,
-    expanded: true,
-    isPartial: false,
-    showImages: false,
-    isError: false,
-  }).render(120);
-  assert.deepEqual(
-    rendered.map((line) => line.trimEnd()),
-    ["old.txt · 12 lines (from line 12)", "   12: text §│|"],
-  );
-});
-
 test("read accepts safe offsets and limits whose sum exceeds the safe integer range", async () =>
   withDir(async (dir) => {
     await writeFile(join(dir, "range.txt"), "first\nsecond\nthird\n");

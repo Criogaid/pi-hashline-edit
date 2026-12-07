@@ -611,24 +611,22 @@ test("grep renders anchored and plain groups with shared width and folded indent
   ]);
 });
 
-test("current and recorded grep rows → the card preserves content in anchored and plain rows", () => {
+test("grep rows containing separator characters → the card preserves the full content", () => {
   initTheme("dark");
-  for (const separator of [ROW_SEPARATOR, "│"]) {
-    const raw = [
-      "valid.txt · 1 match",
-      `12#GF${separator}text §│|`,
-      "",
-      "invalid.txt · 1 match",
-      `12${separator}text |│§`,
-    ].join("\n");
-    assert.deepEqual(toDisplayLines(raw, theme), [
-      theme.fg("success", "valid.txt") + theme.fg("dim", " · 1 match"),
-      theme.fg("dim", "   12: ") + theme.fg("toolOutput", "text §│|"),
-      theme.fg("toolOutput", ""),
-      theme.fg("success", "invalid.txt") + theme.fg("dim", " · 1 match"),
-      theme.fg("dim", "   12: ") + theme.fg("toolOutput", "text |│§"),
-    ]);
-  }
+  const raw = [
+    "valid.txt · 1 match",
+    `12#GF${ROW_SEPARATOR}text §│|`,
+    "",
+    "invalid.txt · 1 match",
+    `12${ROW_SEPARATOR}text |│§`,
+  ].join("\n");
+  assert.deepEqual(toDisplayLines(raw, theme), [
+    theme.fg("success", "valid.txt") + theme.fg("dim", " · 1 match"),
+    theme.fg("dim", "   12: ") + theme.fg("toolOutput", "text §│|"),
+    theme.fg("toolOutput", ""),
+    theme.fg("success", "invalid.txt") + theme.fg("dim", " · 1 match"),
+    theme.fg("dim", "   12: ") + theme.fg("toolOutput", "text |│§"),
+  ]);
 });
 
 test("terminal controls in grep output → display as literal escapes", async (t) => {

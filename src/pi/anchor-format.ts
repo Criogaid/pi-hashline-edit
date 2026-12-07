@@ -25,11 +25,9 @@ export function anchorPattern(hashLen: number): string {
  * row and header patterns use `s`: content may hold U+2028 or U+2029, which `.` skips otherwise.
  */
 export const ROW_SEPARATOR = "§";
-/** Parsing also accepts `│`, the separator in recorded sessions, so their cards still show content. */
-const PARSED_ROW_SEPARATOR = `[${ROW_SEPARATOR}│]`;
 const ANCHOR_TOKEN = new RegExp(`^${anchorSource("+")}$`);
 const HASHLINE_ROW = new RegExp(
-  `^${anchorSource(`{${HASH_LEN_MIN},${HASH_LEN_MAX}}`)}${PARSED_ROW_SEPARATOR}(.*)$`,
+  `^${anchorSource(`{${HASH_LEN_MIN},${HASH_LEN_MAX}}`)}${ROW_SEPARATOR}(.*)$`,
   "s",
 );
 
@@ -52,7 +50,7 @@ export function parseHashline(line: string): HashlineRow | null {
   return match ? { lineNo: match[1], content: match[3] } : null;
 }
 
-const PLAIN_ROW = new RegExp(`^${LINE_NUMBER}${PARSED_ROW_SEPARATOR}(.*)$`, "s");
+const PLAIN_ROW = new RegExp(`^${LINE_NUMBER}${ROW_SEPARATOR}(.*)$`, "s");
 
 /** Parse an anchored row or a non-editable `LINE§content` row; null for other text. */
 export function parseDisplayRow(line: string): HashlineRow | null {
