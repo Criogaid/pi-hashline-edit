@@ -6,7 +6,7 @@ These standards apply to every test in the repository, including the `*.test.ts`
 - Do not use Claude for new model-backed experiments.
 - Write each test at the lowest level that can expose the problem: pure `core/` functions first, then the tool layer, and cross-tool flows last. A boundary that `apply.test.ts` can test is not tested through the filesystem in `execute.test.ts`.
 - Tool-level tests drive tools through `callTool` in `tool-call.testing.ts` in the production call order, invalid input included.
-- Assert behavior and state first: file bytes, returned structure, error codes. Assert only the key part of prompt text. Budgets that vary with the model come from `outputBudgetsFor()` and are not hard-coded; fixed limits the README states (for example the multiline file-size limit and the rg record and stderr limits) are hard-coded in tests to the README's numbers.
+- Assert behavior and state first: file bytes, returned structure, error codes. Assert only the key part of prompt text. Budgets that vary with the model come from `outputBudgetsFor()` and are not hard-coded. Fixed limits the README states, including the grep line-size limit and the rg record and stderr limits, are hard-coded in tests to the README's numbers.
 - Test one contract once. Use tables for input variants; behavior that `edit` and `replace` share is one shared case run against both tools.
 - Render tests assert concrete user-visible content. A case that only checks "does not throw" is not written.
 - A bug fix adds one regression test, first confirmed to fail on the old code. A behavior-contract change rewrites the tests that protect the old contract in the same commit instead of leaving CI to find them.

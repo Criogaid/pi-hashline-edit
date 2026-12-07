@@ -33,7 +33,6 @@ const MAX_RG_RECORD_BYTES = 16 * 1024 * 1024;
 import { computeLineHash } from "../core/hash.ts";
 import { ROW_SEPARATOR } from "../pi/anchor-format.ts";
 import { callTool } from "../pi/tool-call.testing.ts";
-import { pairwise } from "../testing/pairwise.testing.ts";
 const { DEFAULT_CONFIG, makeGrepOverride } = await import("../pi/tool-factories.testing.ts");
 import { canonicalPath } from "../pi/path.ts";
 import { reportOf } from "../pi/report.ts";
@@ -86,29 +85,13 @@ test("real rg finds whitespace-only literal queries and OR alternatives", async 
       const result = await invoke(
         tool,
         "0",
-        { pattern, path: file, literal: true, anchors: true, outputMode: "count" },
+        { pattern, path: file, literal: true, anchors: true },
         undefined,
         undefined,
       );
       assert.equal(grepCounts(result).matches, expected);
       assert.equal(grepCounts(result).files, 1);
     }
-    const lineBreaks = await invoke(
-      tool,
-      "0",
-      {
-        pattern: "\n",
-        path: file,
-        literal: true,
-        anchors: true,
-        multiline: true,
-        outputMode: "count",
-      },
-      undefined,
-      undefined,
-    );
-    assert.equal(grepCounts(lineBreaks).matches, 3);
-    assert.equal(grepCounts(lineBreaks).files, 1);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -235,14 +218,6 @@ test("owned rg processes ignore RIPGREP_CONFIG_PATH", async () => {
     });
     assert.equal(lineOnly.isError, undefined);
     assert.equal(grepCounts(lineOnly).matches, 0);
-    const multiline = await invoke(
-      tool,
-      "0",
-      { pattern: "foo\\nbar", literal: false, anchors: true, multiline: true },
-      undefined,
-      undefined,
-    );
-    assert.match(multiline.content[0].text, /fixture\.ts · 2 matches/);
   } finally {
     if (previous === undefined) delete process.env.RIPGREP_CONFIG_PATH;
     else process.env.RIPGREP_CONFIG_PATH = previous;
@@ -470,12 +445,11 @@ test("gitignored directory → root traversal skips it and an explicit directory
       literal: true,
       anchors: true,
       pattern: "needle",
-      outputMode: "files",
     });
     assert.equal(result.isError, undefined, JSON.stringify(reportOf(result, "grep")));
     assert.equal(grepCounts(result).matches, 1);
     assert.equal(result.content[0].type, "text");
-    assert.equal(result.content[0].text.replace(/\\/g, "/"), expected);
+    assert.equal(result.content[0].text.replace(/\\/g, "/").split(" · ")[0], expected);
   }
 });
 
@@ -528,12 +502,11 @@ test("named directory → nested ignores, .git and links still limit traversal",
         literal: true,
         anchors: true,
         pattern: ["needle"],
-        outputMode: "files",
       });
       assert.equal(result.isError, undefined, JSON.stringify(reportOf(result, "grep")));
       assert.equal(grepCounts(result).matches, 1);
       assert.equal(result.content[0].type, "text");
-      assert.equal(result.content[0].text.replace(/\\/g, "/"), expected);
+      assert.equal(result.content[0].text.replace(/\\/g, "/").split(" · ")[0], expected);
     });
   }
 });
@@ -546,32 +519,23 @@ test("directory traversal with caller globs → excludes .git while an explicit 
   await writeFile(join(git, "x.txt"), "needle\n");
   await writeFile(join(directory, "a.txt"), "needle\n");
   const tool = makeGrepOverride(directory, DEFAULT_CONFIG);
-  const cases = [
-    ...pairwise(
-      [false, true] as const,
-      [undefined, "*"] as const,
-      [
-        [directory, "a.txt"],
-        [git, ".git/x.txt"],
-      ] as const,
-    ),
-    // Cover single-line line-candidate rg command with a positive glob on the parent directory.
-    [false, "*", [directory, "a.txt"]] as const,
-  ];
-  for (const [multiline, glob, [path, expected]] of cases) {
-    const result = await callTool(tool, {
-      path,
-      glob,
-      multiline,
-      literal: true,
-      anchors: true,
-      pattern: "needle",
-      outputMode: "files",
-    });
-    assert.equal(result.isError, undefined, JSON.stringify(reportOf(result, "grep")));
-    assert.equal(grepCounts(result).matches, 1);
-    assert.equal(result.content[0].type, "text");
-    assert.equal(result.content[0].text.replace(/\\/g, "/"), expected);
+  for (const glob of [undefined, "*"]) {
+    for (const [path, expected] of [
+      [directory, "a.txt"],
+      [git, ".git/x.txt"],
+    ]) {
+      const result = await callTool(tool, {
+        path,
+        glob,
+        literal: true,
+        anchors: true,
+        pattern: "needle",
+      });
+      assert.equal(result.isError, undefined, JSON.stringify(reportOf(result, "grep")));
+      assert.equal(grepCounts(result).matches, 1);
+      assert.equal(result.content[0].type, "text");
+      assert.equal(result.content[0].text.replace(/\\/g, "/").split(" · ")[0], expected);
+    }
   }
 });
 
@@ -590,29 +554,21 @@ test("case-variant candidate paths → deduplicate aliases while retaining disti
     if (error instanceof Error && "code" in error && error.code === "EEXIST") distinct = false;
     else throw error;
   }
-  const expected = distinct
-    ? "MiXeD.txt: 1\nmixed.txt: 1\nlater.txt: 1"
-    : "MiXeD.txt: 1\nlater.txt: 1";
+  const expected = distinct ? ["MiXeD.txt", "mixed.txt", "later.txt"] : ["MiXeD.txt", "later.txt"];
   const limit = distinct ? 3 : 2;
   const tool = makeGrepOverride(directory, DEFAULT_CONFIG);
-  for (const [pattern, multiline] of [
-    ["needle", false],
-    ["needle", true],
-    [".", true],
-  ] as const) {
-    await t.test(`${pattern}, multiline=${multiline}`, async () => {
+  for (const pattern of ["needle", "."]) {
+    await t.test(pattern, async () => {
       const result = await callTool(tool, {
         path: [first, variant, later],
         pattern: [pattern],
         literal: false,
         anchors: true,
-        multiline,
-        outputMode: "count",
         limit,
       });
       assert.equal(result.isError, undefined);
       assert.equal(result.content[0].type, "text");
-      assert.equal(result.content[0].text.split("\n{\n")[0].replaceAll("\\", "/"), expected);
+      for (const path of expected) assert.ok(result.content[0].text.includes(`${path} · 1 match`));
       assert.equal(grepCounts(result).matches, limit);
       assert.equal(grepCounts(result).files, limit);
     });
@@ -720,13 +676,14 @@ test("explicit file paths obey ordered glob filters without inheriting ignore ru
         pattern: "needle",
         path: [kept, excluded, ignored],
         glob: ["*.ts", "!**/*.test.ts"],
-        outputMode: "files",
       },
       undefined,
       undefined,
     );
-    const files = new Set(result.content[0].text.split("\n"));
-    assert.deepEqual(files, new Set(["keep.ts", "ignored.ts"]));
+    assert.deepEqual(grepCounts(result), { matches: 2, files: 2 });
+    assert.match(result.content[0].text, /keep\.ts · 1 match/);
+    assert.match(result.content[0].text, /ignored\.ts · 1 match/);
+    assert.doesNotMatch(result.content[0].text, /drop\.test\.ts/);
 
     const none: any = await invoke(
       tool,
@@ -753,8 +710,7 @@ test("grep glob with a directory component → resolves from the tool workspace"
   const tool = makeGrepOverride(cwd, DEFAULT_CONFIG);
   for (const [mode, query] of [
     ["line", { pattern: ["hit"], literal: true, anchors: true }],
-    ["file prefilter", { pattern: ["hit"], literal: true, anchors: true, multiline: true }],
-    ["all files", { pattern: ["^...$"], literal: false, anchors: true, multiline: true }],
+    ["regex", { pattern: ["^...$"], literal: false, anchors: true }],
   ] as const) {
     for (const searchPath of [".", "src/a.ts"]) {
       await t.test(`${mode}: ${searchPath}`, async () => {
@@ -762,11 +718,11 @@ test("grep glob with a directory component → resolves from the tool workspace"
           ...query,
           glob: ["src/*.ts"],
           path: [searchPath],
-          outputMode: "files",
         });
         assert.equal(result.isError, undefined, JSON.stringify(reportOf(result, "grep")));
         assert.deepEqual(grepCounts(result), { matches: 1, files: 1 });
-        assert.deepEqual(result.content[0], { type: "text", text: "src/a.ts" });
+        assert.equal(result.content[0].type, "text");
+        assert.match(result.content[0].text, /^src\/a\.ts · 1 match\n1#[0-9A-Z]+§hit/);
       });
     }
   }
@@ -782,14 +738,13 @@ test("grep glob with a directory component → resolves from the tool workspace"
       anchors: true,
       glob: ["*"],
       path: [outside, "-"],
-      outputMode: "files",
     });
     assert.equal(result.isError, undefined, JSON.stringify(reportOf(result, "grep")));
     assert.deepEqual(grepCounts(result), { matches: 2, files: 2 });
-    assert.deepEqual(result.content[0], {
-      type: "text",
-      text: `${outsideFile.replaceAll("\\", "/")}\n-`,
-    });
+    assert.equal(result.content[0].type, "text");
+    const text = result.content[0].text.replaceAll("\\", "/");
+    assert.ok(text.includes(`${outsideFile.replaceAll("\\", "/")} · 1 match`));
+    assert.match(text, /(?:^|\n)- · 1 match\n1#[0-9A-Z]+§hit/);
   });
 });
 
@@ -826,7 +781,6 @@ test("directory traversal skips symlinks but explicit linked directories and fil
       literal: true,
       anchors: true,
       pattern: "needle",
-      outputMode: "files",
     });
     assert.equal(
       linkedDirectory.isError,
@@ -835,7 +789,10 @@ test("directory traversal skips symlinks but explicit linked directories and fil
     );
     assert.equal(grepCounts(linkedDirectory).matches, 1);
     assert.equal(linkedDirectory.content[0].type, "text");
-    assert.equal(linkedDirectory.content[0].text.replace(/\\/g, "/"), "link/linked.txt");
+    assert.match(
+      linkedDirectory.content[0].text.replace(/\\/g, "/"),
+      /^link\/linked\.txt · 1 match/,
+    );
     const found: any = await invoke(
       grep,
       "0",
@@ -902,244 +859,33 @@ test("line-based grep uses context for display but never matches across CRLF", a
     const limited = await invoke(
       tool,
       "0",
-      { literal: true, anchors: true, pattern: ["alpha", "beta"], outputMode: "count", limit: 1 },
+      { literal: true, anchors: true, pattern: ["alpha", "beta"], limit: 1 },
       undefined,
       undefined,
     );
-    assert.match(limited.content[0].text, /fixture\.txt: 1/);
+    assert.match(limited.content[0].text, /fixture\.txt · 1 match/);
     assert.equal(reportOf(limited, "grep")?.matchLimit, 1);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
 });
 
-test("multiline grep anchors CRLF spans and counts overlapping physical lines once", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "hl-grep-multiline-"));
-  try {
-    const file = join(directory, "fixture.txt");
-    await writeFile(file, "alpha\r\nbeta\r\ngamma\r\n");
-    const tool = makeGrepOverride(directory, DEFAULT_CONFIG);
-    const regex = await invoke(
-      tool,
-      "0",
-      { pattern: "alpha\\nbeta", path: file, literal: false, anchors: true, multiline: true },
-      undefined,
-      undefined,
-    );
-    assert.match(regex.content[0].text, /fixture\.txt · 2 matches/);
-    assert.match(regex.content[0].text, /1#[0-9A-Z]+§alpha/);
-    assert.match(regex.content[0].text, /2#[0-9A-Z]+§beta/);
-    const literal = await invoke(
-      tool,
-      "0",
-      { pattern: "alpha\nbeta", path: file, literal: true, anchors: true, multiline: true },
-      undefined,
-      undefined,
-    );
-    assert.match(literal.content[0].text, /fixture\.txt · 2 matches/);
-    const overlapping = await invoke(
-      tool,
-      "0",
-      {
-        pattern: ["alpha\\nbeta", "beta\\ngamma"],
-        path: file,
-        multiline: true,
-        literal: false,
-        anchors: true,
-      },
-      undefined,
-      undefined,
-    );
-    assert.match(overlapping.content[0].text, /fixture\.txt · 3 matches/);
-    const bounded = await invoke(
-      tool,
-      "0",
-      {
-        pattern: "alpha[\\w\\s]*gamma",
-        literal: false,
-        anchors: true,
-        path: file,
-        multiline: true,
-        outputMode: "count",
-        limit: 2,
-      },
-      undefined,
-      undefined,
-    );
-    assert.match(bounded.content[0].text, /fixture\.txt: 2/);
-    assert.equal(grepCounts(bounded).matches, 2);
-    assert.equal(grepCounts(bounded).files, 1);
-    assert.equal(reportOf(bounded, "grep")?.matchLimit, 2);
-    const files = await invoke(
-      tool,
-      "0",
-      {
-        pattern: "alpha\\nbeta",
-        literal: false,
-        anchors: true,
-        path: file,
-        multiline: true,
-        outputMode: "files",
-        limit: 1,
-      },
-      undefined,
-      undefined,
-    );
-    assert.equal(files.content[0].text, "fixture.txt");
-    assert.equal(reportOf(files, "grep")?.matchLimit, 1);
-    const boundary = await invoke(
-      tool,
-      "0",
-      { pattern: "alpha\\n", path: file, multiline: true, literal: false, anchors: true },
-      undefined,
-      undefined,
-    );
-    assert.match(boundary.content[0].text, /fixture\.txt · 1 match/);
-    const edit: any = makeEditOverride(directory, DEFAULT_CONFIG);
-    const anchor = regex.content[0].text.match(/(2#[0-9A-Z]+)§beta/)?.[1];
-    assert.ok(anchor);
-    await invoke(
-      edit,
-      "0",
-      { path: file, steps: [{ action: "replace", anchor, lines: ["updated"] }] },
-      undefined,
-      undefined,
-    );
-    assert.equal(await readFile(file, "utf8"), "alpha\r\nupdated\r\ngamma\r\n");
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
-});
-
-test("multiline grep preserves BOM and standalone CR while normalizing CRLF", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "hl-grep-multiline-cr-"));
-  try {
-    const file = join(directory, "fixture.txt");
-    await writeFile(file, "\uFEFFalpha\rsolo\r\nbeta\r\n");
-    const tool = makeGrepOverride(directory, DEFAULT_CONFIG);
-    const result = await invoke(
-      tool,
-      "0",
-      {
-        pattern: "alpha\\rsolo\\nbeta",
-        path: file,
-        multiline: true,
-        literal: false,
-        anchors: true,
-      },
-      undefined,
-      undefined,
-    );
-    assert.match(result.content[0].text, /fixture\.txt · 2 matches/);
-    assert.match(result.content[0].text, /1#[0-9A-Z]+§\uFEFFalpha␍solo/);
-    assert.match(result.content[0].text, /2#[0-9A-Z]+§beta/);
-    const literal = await invoke(
-      tool,
-      "0",
-      { pattern: "alpha\rsolo\r\nbeta", path: file, multiline: true, literal: true, anchors: true },
-      undefined,
-      undefined,
-    );
-    assert.match(literal.content[0].text, /fixture\.txt · 2 matches/);
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
-});
-
-test("multiline grep anchors empty lines and line-start zero-width matches", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "hl-grep-multiline-empty-"));
-  try {
-    const file = join(directory, "fixture.txt");
-    await writeFile(file, "alpha\r\n\r\nbeta\r\n");
-    const tool = makeGrepOverride(directory, DEFAULT_CONFIG);
-    const span = await invoke(
-      tool,
-      "0",
-      { pattern: "alpha\\n\\nbeta", path: file, multiline: true, literal: false, anchors: true },
-      undefined,
-      undefined,
-    );
-    assert.match(span.content[0].text, /fixture\.txt · 3 matches/);
-    assert.match(span.content[0].text, /2#[0-9A-Z]+§\n3#[0-9A-Z]+§beta/);
-    const starts = await invoke(
-      tool,
-      "0",
-      { pattern: "^", path: file, multiline: true, literal: false, anchors: true },
-      undefined,
-      undefined,
-    );
-    assert.match(starts.content[0].text, /fixture\.txt · 3 matches/);
-    assert.match(starts.content[0].text, /1#[0-9A-Z]+§alpha/);
-    assert.match(starts.content[0].text, /3#[0-9A-Z]+§beta/);
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
-});
-
-test("multiline zero-width EOF stays on the last existing physical line", {
-  skip: unsupportedByHost(["(?-m:$)"]),
-}, async () => {
-  const directory = await mkdtemp(join(tmpdir(), "hl-grep-multiline-eof-"));
-  try {
-    const file = join(directory, "fixture.txt");
-    const tool = makeGrepOverride(directory, DEFAULT_CONFIG);
-    for (const content of ["last line", "last line\n"]) {
-      await writeFile(file, content);
-      const result = await invoke(
-        tool,
-        "0",
-        { pattern: "(?-m:$)", path: file, multiline: true, literal: false, anchors: true },
-        undefined,
-        undefined,
-      );
-      if (content.endsWith("\n")) {
-        assert.equal(grepCounts(result).matches, 0);
-      } else {
-        assert.match(result.content[0].text, /fixture\.txt · 1 match/);
-        assert.match(result.content[0].text, /1#[0-9A-Z]+§last line/);
-      }
-    }
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
-});
-
-test("files and count modes aggregate only matching lines inside the limit", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "hl-grep-output-modes-"));
+test("content results count matching lines inside the limit", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "hl-grep-output-"));
   try {
     const first = join(directory, "a.txt");
     const second = join(directory, "b.txt");
     await writeFile(first, "needle needle\nneedle\n");
     await writeFile(second, "needle\n");
     const tool = makeGrepOverride(directory, DEFAULT_CONFIG);
-    const query = {
-      literal: true,
-      pattern: "needle",
-      path: [first, second],
-      limit: 1,
-    };
-    const files = await invoke(
-      tool,
-      "files",
-      { ...query, outputMode: "files" },
-      undefined,
-      undefined,
-    );
-    assert.match(files.content[0].text, /^(?:a|b)\.txt$/);
-    assert.equal(reportOf(files, "grep")?.matchLimit, 1);
-    const limited = await invoke(
-      tool,
-      "count",
-      { ...query, outputMode: "count" },
-      undefined,
-      undefined,
-    );
+    const query = { literal: true, pattern: "needle", path: [first, second], limit: 1 };
+    const limited = await invoke(tool, "count", { ...query, anchors: true }, undefined, undefined);
     assert.equal(grepCounts(limited).matches, 1);
     assert.equal(grepCounts(limited).files, 1);
     const complete = await invoke(
       tool,
       "count-all",
-      { ...query, outputMode: "count", limit: 10, anchors: null },
+      { ...query, limit: 10, anchors: true },
       undefined,
       undefined,
     );
@@ -1148,7 +894,7 @@ test("files and count modes aggregate only matching lines inside the limit", asy
     const contextual = await invoke(
       tool,
       "content",
-      { ...query, path: first, outputMode: "content", context: 1, anchors: true },
+      { ...query, path: first, context: 1, anchors: true },
       undefined,
       undefined,
     );
@@ -1172,7 +918,7 @@ test("real rg accepts wildcard-only regexes and preserves limits and literal mod
       const result: any = await invoke(
         tool,
         "count",
-        { pattern, literal: false, anchors: true, outputMode: "count" },
+        { pattern, literal: false, anchors: true },
         undefined,
         undefined,
       );
@@ -1495,13 +1241,12 @@ test("grep retains original paths and ignores unmatched invalid UTF-8 across man
         pattern: "--",
         literal: true,
         anchors: true,
-        outputMode: "count",
         limit: 100,
       },
       undefined,
       undefined,
     );
-    assert.equal((result.content[0].text.match(/file \d+\.txt: 1/g) ?? []).length, 70);
+    assert.equal((result.content[0].text.match(/file \d+\.txt · 1 match/g) ?? []).length, 70);
     assert.doesNotMatch(result.content[0].text, /invalid\.txt|UNSUPPORTED_ENCODING/);
     assert.doesNotMatch(result.content[0].text, /hashline-grep-/);
     assert.equal(reportOf(result, "grep")?.diagnostics, undefined);
@@ -1511,7 +1256,7 @@ test("grep retains original paths and ignores unmatched invalid UTF-8 across man
   }
 });
 
-test("NUL files are silently skipped across search scopes and output modes", async () => {
+test("NUL files are silently skipped across search scopes", async () => {
   const directory = await mkdtemp(join(tmpdir(), "hl-grep-nul-"));
   try {
     const binary = join(directory, "binary.txt");
@@ -1523,38 +1268,32 @@ test("NUL files are silently skipped across search scopes and output modes", asy
     await writeFile(binary, source);
     await writeFile(join(directory, "valid.txt"), "needle\n");
     const grep = makeGrepOverride(directory, DEFAULT_CONFIG);
-    for (const outputMode of ["content", "files", "count"] as const) {
-      for (const multiline of [false, true]) {
-        const skipped = await invoke(
-          grep,
-          "binary",
-          { path: binary, pattern: "needle", literal: true, anchors: true, outputMode, multiline },
-          undefined,
-          undefined,
-        );
-        assert.equal(grepCounts(skipped).matches, 0);
-        assert.equal(reportOf(skipped, "grep")?.diagnostics, undefined);
-        const result = await invoke(
-          grep,
-          "directory",
-          {
-            path: directory,
-            pattern: "needle",
-            literal: true,
-            anchors: true,
-            outputMode,
-            multiline,
-            limit: 1,
-          },
-          undefined,
-          undefined,
-        );
-        assert.match(result.content[0].text, /valid\.txt/);
-        assert.doesNotMatch(result.content[0].text, /binary\.txt|UNSUPPORTED_TEXT/);
-        assert.equal(reportOf(result, "grep")?.diagnostics, undefined);
-        assert.equal(reportOf(result, "grep")?.scanLimit, undefined);
-      }
-    }
+    const skipped = await invoke(
+      grep,
+      "binary",
+      { path: binary, pattern: "needle", literal: true, anchors: true },
+      undefined,
+      undefined,
+    );
+    assert.equal(grepCounts(skipped).matches, 0);
+    assert.equal(reportOf(skipped, "grep")?.diagnostics, undefined);
+    const result = await invoke(
+      grep,
+      "directory",
+      {
+        path: directory,
+        pattern: "needle",
+        literal: true,
+        anchors: true,
+        limit: 1,
+      },
+      undefined,
+      undefined,
+    );
+    assert.match(result.content[0].text, /valid\.txt/);
+    assert.doesNotMatch(result.content[0].text, /binary\.txt|UNSUPPORTED_TEXT/);
+    assert.equal(reportOf(result, "grep")?.diagnostics, undefined);
+    assert.equal(reportOf(result, "grep")?.scanLimit, undefined);
     assert.deepEqual(await readFile(binary), source);
   } finally {
     await rm(directory, { recursive: true, force: true });
@@ -1597,34 +1336,6 @@ test("invalid UTF-8 matches use plain previews while valid files retain edit anc
     );
     assert.match(mixed.content[0].text, /valid\.txt · 1 match\n1#[A-Z0-9]+§needle/);
     assert.match(mixed.content[0].text, /invalid\.txt · 1 match\n2§needle �/);
-    for (const outputMode of ["files", "count"] as const) {
-      const result = await invoke(
-        grep,
-        "summary",
-        { path: directory, pattern: "needle", literal: true, anchors: true, outputMode },
-        undefined,
-        undefined,
-      );
-      assert.match(result.content[0].text, /invalid\.txt/);
-      assert.match(result.content[0].text, /valid\.txt/);
-      assert.equal(reportOf(result, "grep")?.diagnostics, undefined);
-      assert.equal(reportOf(result, "grep")?.scanLimit, undefined);
-    }
-    const multiline = await invoke(
-      grep,
-      "multiline",
-      {
-        path: invalid,
-        pattern: "needle[\\w ]*\\nafter",
-        literal: false,
-        anchors: true,
-        multiline: true,
-      },
-      undefined,
-      undefined,
-    );
-    // The explicit class excludes the replacement character in the lossy view.
-    assert.equal(grepCounts(multiline).matches, 0);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -1648,27 +1359,16 @@ test("grep paths with input shorthand or literal separators still edit the searc
         await writeFile(file, "needle\n");
         await writeFile(otherFile, "needle\n");
         const grep = makeGrepOverride(directory, DEFAULT_CONFIG);
-        let content = "";
-        let returnedPath = "";
-        for (const outputMode of ["content", "files", "count"] as const) {
-          const result = await invoke(grep, "path", {
-            path: pathToFileURL(file).href,
-            pattern: "needle",
-            literal: true,
-            anchors: true,
-            outputMode,
-          });
-          const text = result.content[0].text;
-          const firstLine = text.split("\n")[0];
-          returnedPath =
-            outputMode === "content"
-              ? firstLine.slice(0, firstLine.lastIndexOf(" · "))
-              : outputMode === "count"
-                ? firstLine.slice(0, firstLine.lastIndexOf(": "))
-                : firstLine;
-          assert.equal(canonicalPath(directory, returnedPath), file, outputMode);
-          if (outputMode === "content") content = text;
-        }
+        const result = await invoke(grep, "path", {
+          path: pathToFileURL(file).href,
+          pattern: "needle",
+          literal: true,
+          anchors: true,
+        });
+        const content = result.content[0].text;
+        const firstLine = content.split("\n")[0];
+        const returnedPath = firstLine.slice(0, firstLine.lastIndexOf(" · "));
+        assert.equal(canonicalPath(directory, returnedPath), file);
         const anchor = content.match(/(1#[0-9A-Z]+)§needle/)?.[1];
         assert.ok(anchor);
         await invoke(makeEditOverride(directory, DEFAULT_CONFIG), "edit", {
@@ -1734,12 +1434,12 @@ test("Windows localhost share → grep paths round-trip and native read opens th
       pattern: ["needle"],
       literal: true,
       anchors: true,
-      outputMode: "files",
     });
     assert.equal(result.isError, undefined);
     const body = result.content[0];
     assert.ok(body?.type === "text");
-    const reread = await callTool(read, { path: body.text, anchors: false });
+    const path = body.text.split("\n")[0].replace(/ · 1 match$/, "");
+    const reread = await callTool(read, { path, anchors: false });
     assert.equal(reread.isError, undefined, JSON.stringify(reread.content));
     assert.deepEqual(reread.content[0], { type: "text", text: "needle" });
   });
@@ -1749,53 +1449,6 @@ test("Windows localhost share → grep paths round-trip and native read opens th
     assert.equal(result.details?.nativeRead, true);
     assert.deepEqual(result.content[0], { type: "text", text: "original\0bytes\n" });
   });
-});
-
-test("literal LF and CRLF queries match original valid and invalid UTF-8 files alike", async (t) => {
-  const directory = await mkdtemp(join(tmpdir(), "hl-grep-raw-crlf-"));
-  try {
-    await writeFile(join(directory, "valid.txt"), "alpha\r\nbeta\r\n");
-    await writeFile(
-      join(directory, "invalid.txt"),
-      Buffer.concat([Buffer.from("alpha\r\nbeta\r\n"), Buffer.from([0xff])]),
-    );
-    const grep = makeGrepOverride(directory, DEFAULT_CONFIG);
-    for (const outputMode of ["content", "files", "count"] as const) {
-      await t.test(outputMode, async () => {
-        const result = await invoke(grep, "crlf", {
-          path: directory,
-          pattern: "alpha\r\nbeta",
-          literal: true,
-          anchors: true,
-          multiline: true,
-          outputMode,
-        });
-        assert.match(result.content[0].text, /(?:^|\n)valid\.txt/);
-        assert.match(result.content[0].text, /(?:^|\n)invalid\.txt/);
-        if (outputMode === "content") {
-          assert.match(result.content[0].text, /1§alpha\n2§beta/);
-          assert.match(result.content[0].text, /1#[0-9A-Z]+§alpha\n2#[0-9A-Z]+§beta/);
-        } else if (outputMode === "count") {
-          assert.equal(grepCounts(result).matches, 4);
-          assert.equal(grepCounts(result).files, 2);
-        }
-        assert.equal(reportOf(result, "grep")?.diagnostics, undefined);
-        assert.equal(reportOf(result, "grep")?.scanLimit, undefined);
-        const lf = await invoke(grep, "lf", {
-          path: directory,
-          pattern: "alpha\nbeta",
-          literal: true,
-          anchors: true,
-          multiline: true,
-          outputMode,
-        });
-        assert.match(lf.content[0].text, /valid\.txt/);
-        assert.match(lf.content[0].text, /invalid\.txt/);
-      });
-    }
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
 });
 
 test("oversized candidate path record → bounded runner rejects before invoking its consumer", async (t) => {

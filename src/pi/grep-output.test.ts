@@ -28,7 +28,6 @@ test("narrow grep preview centred on a low surrogate → keeps the whole matched
     signal: new AbortController().signal,
     cwd,
     anchors,
-    outputMode: "content",
     context: 0,
     budget: { ...defaultBudget, grepBytes },
     search: {

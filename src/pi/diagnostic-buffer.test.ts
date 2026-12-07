@@ -5,7 +5,7 @@ import { syncBuiltinESMExports } from "node:module";
 import { DiagnosticBuffer } from "./diagnostic-buffer.ts";
 import { DEFAULT_OUTPUT_BUDGETS } from "./tool-factories.testing.ts";
 import { grepOutput } from "./grep-output.ts";
-import { createAnchorFormatter } from "./anchor-format.ts";
+import { byteRevision } from "./file-revision.ts";
 import { runRgPaths } from "./rg-process.ts";
 const MAX_RG_STDERR_BYTES = 64 * 1024;
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
@@ -48,31 +48,35 @@ test("diagnostics within the budget are unchanged", () => {
   assert.equal(buffer.toString(), source);
 });
 
-test("search warning aggregation retains the final cause and labels truncation", async () => {
+test("search warning aggregation retains the final cause and labels truncation", async (t) => {
+  const cwd = await mkdtemp(join(tmpdir(), "hl-grep-warnings-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const filePath = join(cwd, "fixture.txt");
+  const bytes = Buffer.from("confirmed match\n");
+  await writeFile(filePath, bytes);
   const { facts, payload } = await grepOutput({
     signal: new AbortController().signal,
     budget: DEFAULT_OUTPUT_BUDGETS,
-    cwd: process.cwd(),
+    cwd,
     missing: [],
-    anchors: createAnchorFormatter(4),
+    anchors: undefined,
     context: 0,
     search: {
       files: [
         {
-          filePath: join(process.cwd(), "confirmed match"),
-          rows: [],
-          snapshot: { revision: "", validUtf8: true },
+          filePath,
+          rows: [{ lineNumber: 1, column: 0 }],
+          snapshot: { revision: byteRevision(bytes), validUtf8: true },
         },
       ],
       matchLimitReached: false,
       scanLimitReached: false,
     },
     warnings: [{ reason: diagnostic(DEFAULT_OUTPUT_BUDGETS.fieldBytes) }],
-    outputMode: "files",
     effectiveLimit: 100,
     literalPipe: false,
   });
-  assert.equal(payload, "confirmed match");
+  assert.equal(payload, "fixture.txt · 1 match\n1§confirmed match");
   assert.match(facts.diagnostics ?? "", /regex parse error:/);
   assert.match(facts.diagnostics ?? "", /error: unclosed group/);
   assert.match(facts.diagnostics ?? "", /omitted/i);

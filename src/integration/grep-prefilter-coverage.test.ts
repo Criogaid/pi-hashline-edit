@@ -100,38 +100,35 @@ test("Cartesian prefilter coverage × composition × case mode × bytes → real
       const total = compositions.get(composition) ?? emptyCoverage();
       compositions.set(composition, total);
       for (const ignoreCase of MATRIX_IGNORE_CASE) {
-        for (const multiline of [false, true]) {
-          const query: GrepQuery = {
-            patterns: [...patterns],
-            ignoreCase,
-            multiline,
-            literal: false,
-          };
-          if (!acceptsNative(query)) {
-            rejected++;
-            for (const stats of composition === "bare" ? [total, row] : [total]) stats.rejected++;
-            continue;
-          }
-          const prefilter = extractPrefilter(query);
-          const key = JSON.stringify(prefilter);
-          let group = groups.get(key);
-          if (!group) {
-            group = { prefilter, query, required: new Map(), contributions: new Map() };
-            groups.set(key, group);
-          }
-          let hits = 0;
-          for (const input of inputs) {
-            if (!searchText({ source: input.source, query, limit: 1 }).lines.length) continue;
-            hits++;
-            if (!group.required.has(input.name)) group.required.set(input.name, query);
-          }
-          for (const stats of composition === "bare" ? [total, row] : [total]) {
-            stats.queries++;
-            stats.fullScan += Number(prefilter.kind === "all");
-            stats.withHits += Number(hits > 0);
-            stats.nativeFiles += hits;
-            group.contributions.set(stats, (group.contributions.get(stats) ?? 0) + 1);
-          }
+        const query: GrepQuery = {
+          patterns: [...patterns],
+          ignoreCase,
+          literal: false,
+        };
+        if (!acceptsNative(query)) {
+          rejected++;
+          for (const stats of composition === "bare" ? [total, row] : [total]) stats.rejected++;
+          continue;
+        }
+        const prefilter = extractPrefilter(query);
+        const key = JSON.stringify(prefilter);
+        let group = groups.get(key);
+        if (!group) {
+          group = { prefilter, query, required: new Map(), contributions: new Map() };
+          groups.set(key, group);
+        }
+        let hits = 0;
+        for (const input of inputs) {
+          if (!searchText({ source: input.source, query, limit: 1 }).lines.length) continue;
+          hits++;
+          if (!group.required.has(input.name)) group.required.set(input.name, query);
+        }
+        for (const stats of composition === "bare" ? [total, row] : [total]) {
+          stats.queries++;
+          stats.fullScan += Number(prefilter.kind === "all");
+          stats.withHits += Number(hits > 0);
+          stats.nativeFiles += hits;
+          group.contributions.set(stats, (group.contributions.get(stats) ?? 0) + 1);
         }
       }
     }
@@ -190,14 +187,11 @@ test("Cartesian prefilter coverage × composition × case mode × bytes → real
     );
   for (const [label, stats] of syntax) t.diagnostic(JSON.stringify({ syntax: label, ...stats }));
   for (const stats of syntax.values())
-    assert.equal(stats.queries + stats.rejected, MATRIX_IGNORE_CASE.length * 2);
+    assert.equal(stats.queries + stats.rejected, MATRIX_IGNORE_CASE.length);
   for (const stats of compositions.values())
-    assert.equal(
-      stats.queries + stats.rejected,
-      syntaxCases.length * MATRIX_IGNORE_CASE.length * 2,
-    );
-  // A NUL-only pattern cannot match grep's searchable (non-NUL) file domain.
-  assert.deepEqual(unwitnessed, ["NUL"]);
+    assert.equal(stats.queries + stats.rejected, syntaxCases.length * MATRIX_IGNORE_CASE.length);
+  // Grep skips NUL files and splits physical lines at LF before matching.
+  assert.deepEqual(unwitnessed, ["NUL", "LF"]);
   const requiredLiteral = compositions.get("required literal");
   assert.ok(requiredLiteral);
   assert.ok(requiredLiteral.candidateFiles < requiredLiteral.queries * inputs.length);

@@ -8,7 +8,6 @@ const query = (pattern: string, ignoreCase = false, literal = false): GrepQuery 
   patterns: [pattern],
   ignoreCase,
   literal,
-  multiline: true,
 });
 const literal = (text: string): Literal => [...text].map((char) => [char]);
 
@@ -156,29 +155,24 @@ test("seeded random patterns × raw bytes → a JS hit always retains a candidat
   let filteredHits = 0;
   for (const pattern of patterns) {
     for (const ignoreCase of [false, true]) {
-      if (!acceptsNative(query(pattern, ignoreCase))) continue;
-      for (const multiline of [false, true]) {
-        const request = { ...query(pattern, ignoreCase), multiline };
-        const prefilter = extractPrefilter(request);
-        for (const bytes of sources) {
-          if (
-            !searchText({ source: bytes.toString("utf8"), query: request, limit: 1 }).lines.length
-          )
-            continue;
-          checkedHits++;
-          if (prefilter.kind === "all") continue;
-          filteredHits++;
-          assert.ok(
-            hasCandidateBytes(bytes, prefilter),
-            JSON.stringify({
-              pattern,
-              ignoreCase,
-              multiline,
-              bytes: bytes.toString("hex"),
-              prefilter,
-            }),
-          );
-        }
+      const request = query(pattern, ignoreCase);
+      if (!acceptsNative(request)) continue;
+      const prefilter = extractPrefilter(request);
+      for (const bytes of sources) {
+        if (!searchText({ source: bytes.toString("utf8"), query: request, limit: 1 }).lines.length)
+          continue;
+        checkedHits++;
+        if (prefilter.kind === "all") continue;
+        filteredHits++;
+        assert.ok(
+          hasCandidateBytes(bytes, prefilter),
+          JSON.stringify({
+            pattern,
+            ignoreCase,
+            bytes: bytes.toString("hex"),
+            prefilter,
+          }),
+        );
       }
     }
   }

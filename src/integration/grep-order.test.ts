@@ -43,38 +43,35 @@ test("repeated real-rg query with increasing limits → stable traversal order a
         return `${name}\n${line}#${computeLineHash(line, source, DEFAULT_CONFIG.hashLen)}${ROW_SEPARATOR}${source}`;
       }),
     );
-    for (const multiline of [false, true]) {
-      await t.test(JSON.stringify({ roots, multiline }), async () => {
-        let previous: string[] = [];
-        for (const limit of [1, 3, expected.length]) {
-          const query = {
-            path: roots.map((root) => join(dir, root)),
-            pattern: "needle",
-            literal: true,
-            anchors: true,
-            multiline,
-            limit,
-          };
-          const first = await callTool(tool, query);
-          const second = await callTool(tool, query);
-          for (const result of [first, second]) {
-            assert.equal(result.isError, undefined, JSON.stringify(reportOf(result, "grep")));
-          }
-          assert.deepEqual(first.content, second.content);
-          const body = first.content[0];
-          assert.ok(body.type === "text");
-          const rows: string[] = [];
-          let path = "";
-          for (const line of body.text.split("\n")) {
-            const header = parseFileHeader(line);
-            if (header) path = header.path;
-            else if (/^\d+#[0-9A-Z]+§/.test(line)) rows.push(`${path}\n${line}`);
-          }
-          assert.deepEqual(rows, expected.slice(0, limit));
-          assert.deepEqual(rows.slice(0, previous.length), previous);
-          previous = rows;
+    await t.test(JSON.stringify({ roots }), async () => {
+      let previous: string[] = [];
+      for (const limit of [1, 3, expected.length]) {
+        const query = {
+          path: roots.map((root) => join(dir, root)),
+          pattern: "needle",
+          literal: true,
+          anchors: true,
+          limit,
+        };
+        const first = await callTool(tool, query);
+        const second = await callTool(tool, query);
+        for (const result of [first, second]) {
+          assert.equal(result.isError, undefined, JSON.stringify(reportOf(result, "grep")));
         }
-      });
-    }
+        assert.deepEqual(first.content, second.content);
+        const body = first.content[0];
+        assert.ok(body.type === "text");
+        const rows: string[] = [];
+        let path = "";
+        for (const line of body.text.split("\n")) {
+          const header = parseFileHeader(line);
+          if (header) path = header.path;
+          else if (/^\d+#[0-9A-Z]+§/.test(line)) rows.push(`${path}\n${line}`);
+        }
+        assert.deepEqual(rows, expected.slice(0, limit));
+        assert.deepEqual(rows.slice(0, previous.length), previous);
+        previous = rows;
+      }
+    });
   }
 });

@@ -33,7 +33,6 @@ test("upstream regex witnesses × LF/CRLF/malformed bytes → sound candidates, 
           patterns: [example.pattern],
           ignoreCase: example.ignoreCase,
           literal: false,
-          multiline: false,
         };
         for (const value of example.hits)
           assert.ok(
@@ -121,7 +120,7 @@ test("real rg AND/OR file prefilter → broad candidates retain exact JS results
 }, async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "hl-regex-conjunction-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  const fixtures = ["foo\nbar", "baz\nqux", "foo\nqux", "baz\nbar", "foo", "bar", "unrelated"];
+  const fixtures = ["foo bar", "baz qux", "foo qux", "baz bar", "foo", "bar", "unrelated"];
   const paths: string[] = [];
   for (const [index, source] of fixtures.entries()) {
     const path = join(directory, `${index}.txt`);
@@ -132,7 +131,6 @@ test("real rg AND/OR file prefilter → broad candidates retain exact JS results
     patterns: ["(?s:foo.*bar|baz.*qux)"],
     ignoreCase: false,
     literal: false,
-    multiline: true,
   };
   const candidates: string[] = [];
   const listing = await runRgPaths(
@@ -148,7 +146,11 @@ test("real rg AND/OR file prefilter → broad candidates retain exact JS results
   assert.equal(listing.stderr, "");
   assert.deepEqual(candidates.sort(), [paths[0], paths[1], paths[2], paths[3], paths[4]].sort());
   const result = await searchWithMockRg({
-    backend: { runRgPaths, runRgLines },
+    backend: {
+      runRgLines: async () => ({ code: 2, stderr: "", stopped: false }),
+      rgRejectsPatterns: async () => true,
+      runRgPaths,
+    },
     scope: { cwd: directory, globs: [], searchPaths: [directory] },
     query,
     limit: 100,
@@ -175,7 +177,6 @@ test("oversized line translation → file prefilter fallback preserves JS result
     patterns: [pattern],
     ignoreCase: false,
     literal: true,
-    multiline: false,
   };
   assert.equal(lineCandidatePatterns(query), undefined);
   const path = join(directory, "long.txt");

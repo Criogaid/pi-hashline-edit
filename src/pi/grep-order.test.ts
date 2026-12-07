@@ -159,9 +159,8 @@ test("match limit reached before a repeated candidate → stop listing before la
   const file = join(dir, "fixture.txt");
   await fs.writeFile(file, "needle\n");
   for (const query of [
-    { pattern: "needle", literal: true, anchors: true, multiline: false },
-    { pattern: "needle", literal: true, anchors: true, multiline: true },
-    { pattern: ".", literal: false, anchors: true, multiline: true },
+    { pattern: "needle", literal: true, anchors: true },
+    { pattern: ".", literal: false, anchors: true },
   ]) {
     await t.test(JSON.stringify(query), async (t) => {
       const evaluated = Promise.withResolvers<void>();
@@ -182,10 +181,12 @@ test("match limit reached before a repeated candidate → stop listing before la
             list((path) => onFile(path, "all")),
           runRgPaths: (_args, _cwd, _signal, onFile) => list(onFile),
         }),
-        { path: file, ...query, limit: 1, outputMode: "files" },
+        { path: file, ...query, limit: 1 },
       );
       assert.equal(result.isError, undefined);
-      assert.deepEqual(result.content[0], { type: "text", text: "fixture.txt" });
+      const payload = result.content[0];
+      assert.equal(payload.type, "text");
+      assert.match(payload.text, /fixture\.txt · 1 match/);
       assert.equal(reportOf(result, "grep")?.diagnostics, undefined);
     });
   }
@@ -374,7 +375,6 @@ test("partial budget consumed by an earlier file → later file has the same reg
             literal: true,
             anchors: true,
             limit: 2,
-            outputMode: "files",
           },
           { signal: controller.signal },
         );
@@ -429,9 +429,10 @@ test("regex request fails before a later NUL → skip that file and search the n
     pattern: "needle",
     literal: true,
     anchors: true,
-    outputMode: "files",
   });
   assert.equal(result.isError, undefined, JSON.stringify(reportOf(result, "grep")));
-  assert.deepEqual(result.content[0], { type: "text", text: "text.txt" });
+  const payload = result.content[0];
+  assert.equal(payload.type, "text");
+  assert.match(payload.text, /text\.txt · 1 match/);
   assert.equal(reportOf(result, "grep")?.diagnostics, undefined);
 });

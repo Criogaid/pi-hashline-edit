@@ -145,7 +145,6 @@ test("Cartesian adversarial bytes × syntax × case mode × assertion positions 
           patterns: queryPatterns,
           ignoreCase,
           literal: false,
-          multiline: false,
         };
         if (!acceptsNative(query)) {
           invalid++;

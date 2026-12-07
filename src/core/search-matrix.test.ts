@@ -72,6 +72,6 @@ test("PICT pairwise JS queries → file prefilter retains all native hits", (t) 
   checkCandidates(t, cases);
 });
 
-test("Cartesian JS syntax × quantifiers × contexts × case modes × line modes × bytes → prefilter never drops a native match", (t) => {
+test("Cartesian JS syntax × quantifiers × contexts × case modes × bytes → prefilter never drops a native match", (t) => {
   checkCandidates(t, matrixCases());
 });

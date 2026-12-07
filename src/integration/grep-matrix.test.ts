@@ -38,8 +38,6 @@ async function checkCandidates(
   let accepted = 0;
   let rejected = 0;
   for (const { query } of queries) {
-    // This matrix exercises the file prefilter; line candidates have their own differential suite.
-    if (!query.multiline) continue;
     if (!acceptsNative(query)) {
       rejected++;
       continue;
@@ -114,14 +112,14 @@ async function checkCandidates(
   assert.equal(misses, 0, examples.join("\n"));
 }
 
-test("PICT pairwise multiline JS queries → real rg retains all native hits", async (t) => {
+test("PICT pairwise JS queries → real rg file prefilter retains all native hits", async (t) => {
   await checkCandidates(t, pictMatrix().cases, 1);
 });
 
-test("Cartesian multiline JS queries → file prefilter retains all native hits", async (t) => {
+test("Cartesian JS queries → file prefilter retains all native hits", async (t) => {
   await checkCandidates(t, matrixCases(), 4);
 });
 
-test("Cartesian paired multiline JS syntax × composition × case mode → file prefilter retains native hits", async (t) => {
+test("Cartesian paired JS syntax × composition × case mode → file prefilter retains native hits", async (t) => {
   await checkCandidates(t, pairedMatrixCases(), 4);
 });

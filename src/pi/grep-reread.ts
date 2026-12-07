@@ -1,6 +1,6 @@
 /**
- * Content mode's second read: a matched file's rows come from a new read that must still have the
- * revision the search matched. A file that changed or became unreadable is left out with a warning.
+ * Fetch a matched file's rows from a read that must still have the revision the search matched.
+ * A file that changed or became unreadable is left out with a warning.
  *
  * @module pi-hashline-edit/pi
  */

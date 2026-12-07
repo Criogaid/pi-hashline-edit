@@ -16,36 +16,17 @@ interface RegexCase {
   readonly patterns: readonly string[];
   readonly source: string;
   readonly ignoreCase: boolean;
-  readonly multilineOnly?: boolean;
 }
 
 // Count physical LF lines, even when JS anchors also match beside a standalone CR.
-function jsLines(
-  source: string,
-  patterns: readonly string[],
-  ignoreCase: boolean,
-  multiline: boolean,
-) {
-  const lines = new Set<number>();
+function jsLines(source: string, patterns: readonly string[], ignoreCase: boolean) {
   const flags = `m${ignoreCase ? "i" : ""}`;
+  const regexes = patterns.map((pattern) => new RegExp(pattern, flags));
   const physical = source.split("\n");
   if (physical.at(-1) === "") physical.pop();
-  if (!multiline) {
-    physical.forEach((line, index) => {
-      if (patterns.some((pattern) => new RegExp(pattern, flags).test(line))) lines.add(index + 1);
-    });
-    return [...lines].sort((a, b) => a - b);
-  }
-  const lineAt = (offset: number) => source.slice(0, offset).split("\n").length;
-  for (const pattern of patterns) {
-    for (const match of source.matchAll(new RegExp(pattern, `${flags}g`))) {
-      const start = match.index;
-      const end = start + Math.max(match[0].length - 1, 0);
-      for (let line = lineAt(start); line <= Math.min(lineAt(end), physical.length); line++)
-        lines.add(line);
-    }
-  }
-  return [...lines].sort((a, b) => a - b);
+  return physical.flatMap((line, index) =>
+    regexes.some((regex) => regex.test(line)) ? [index + 1] : [],
+  );
 }
 
 const cases: readonly RegexCase[] = [
@@ -111,25 +92,10 @@ const cases: readonly RegexCase[] = [
     ignoreCase: false,
   },
   {
-    name: "LF view spans",
+    name: "physical LF separates adjacent matches",
     patterns: ["alpha\\nbeta"],
     source: "alpha\nbeta\ngamma",
     ignoreCase: false,
-    multilineOnly: true,
-  },
-  {
-    name: "overlapping OR spans",
-    patterns: ["alpha\\nbeta", "beta\\ngamma"],
-    source: "alpha\nbeta\ngamma",
-    ignoreCase: false,
-    multilineOnly: true,
-  },
-  {
-    name: "BMP class spans lines",
-    patterns: ["alpha[\\w\\s]*gamma"],
-    source: "alpha\nbeta\ngamma",
-    ignoreCase: false,
-    multilineOnly: true,
   },
   {
     name: "Unicode line separator anchors",
@@ -215,38 +181,34 @@ test("regex and case modes across line endings → real grep agrees with native 
   const tool = makeGrepOverride(directory, DEFAULT_CONFIG);
   for (const scenario of cases) {
     for (const separator of ["\n", "\r\n"]) {
-      for (const multiline of scenario.multilineOnly ? [true] : [false, true]) {
-        await t.test(
-          `${scenario.name} ${JSON.stringify(separator)} multiline=${multiline}`,
-          { skip: unsupportedByHost(scenario.patterns) },
-          async () => {
-            const raw = scenario.source.replaceAll("\n", separator);
-            await writeFile(path, raw);
-            const expected = jsLines(
-              raw.replaceAll("\r\n", "\n"),
-              scenario.patterns,
-              scenario.ignoreCase,
-              multiline,
-            );
-            const result = await callTool(tool, {
-              path,
-              pattern: [...scenario.patterns],
-              literal: false,
-              anchors: true,
-              ignoreCase: scenario.ignoreCase,
-              multiline,
-            });
-            assert.equal(result.isError, undefined, JSON.stringify(reportOf(result, "grep")));
-            const body = result.content[0];
-            assert.ok(body.type === "text");
-            const actual = [...body.text.matchAll(/^(\d+)#[0-9A-Z]+§/gm)].map((match) =>
-              Number(match[1]),
-            );
-            assert.deepEqual(actual, expected);
-            assert.equal(grepCounts(result).matches, expected.length);
-          },
-        );
-      }
+      await t.test(
+        `${scenario.name} ${JSON.stringify(separator)}`,
+        { skip: unsupportedByHost(scenario.patterns) },
+        async () => {
+          const raw = scenario.source.replaceAll("\n", separator);
+          await writeFile(path, raw);
+          const expected = jsLines(
+            raw.replaceAll("\r\n", "\n"),
+            scenario.patterns,
+            scenario.ignoreCase,
+          );
+          const result = await callTool(tool, {
+            path,
+            pattern: [...scenario.patterns],
+            literal: false,
+            anchors: true,
+            ignoreCase: scenario.ignoreCase,
+          });
+          assert.equal(result.isError, undefined, JSON.stringify(reportOf(result, "grep")));
+          const body = result.content[0];
+          assert.ok(body.type === "text");
+          const actual = [...body.text.matchAll(/^(\d+)#[0-9A-Z]+§/gm)].map((match) =>
+            Number(match[1]),
+          );
+          assert.deepEqual(actual, expected);
+          assert.equal(grepCounts(result).matches, expected.length);
+        },
+      );
     }
   }
 });
@@ -281,27 +243,6 @@ test("malformed UTF-8 → character classes match replacement characters in the 
   }
 });
 
-test("backreference regression: a capture spanning mixed line endings → matches the LF view", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "hashline-grep-backreference-"));
-  try {
-    const path = join(dir, "mixed.txt");
-    await writeFile(path, "a\r\na\n");
-    const tool = makeGrepOverride(dir, DEFAULT_CONFIG);
-    const result = await callTool(tool, {
-      path,
-      pattern: "(a\\n)\\1",
-      literal: false,
-      anchors: true,
-      multiline: true,
-      ignoreCase: false,
-    });
-    assert.equal(result.isError, undefined, JSON.stringify(reportOf(result, "grep")));
-    assert.equal(grepCounts(result).matches, 2);
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
-});
-
 test("backreference regression: ignoreCase with an ASCII capture → does not match the Kelvin sign", async () => {
   const dir = await mkdtemp(join(tmpdir(), "hashline-grep-backreference-"));
   try {
@@ -325,21 +266,19 @@ test("backreference regression: ignoreCase with an ASCII capture → does not ma
 test("zero-maximum quantifiers → real grep matches the active capture", async (t) => {
   const cases = [
     {
-      name: "multiline newline repeated zero times → matches aa",
+      name: "newline repeated zero times → matches aa",
       pattern: "(a\\n{0})\\1",
       source: "aa\n",
-      multiline: true,
       ignoreCase: false,
     },
     {
       name: "caseless non-ASCII text repeated zero times → matches AA",
       pattern: "(aé{0})\\1",
       source: "AA\n",
-      multiline: false,
       ignoreCase: true,
     },
   ];
-  for (const { name, pattern, source, multiline, ignoreCase } of cases) {
+  for (const { name, pattern, source, ignoreCase } of cases) {
     await t.test(name, async () => {
       const dir = await mkdtemp(join(tmpdir(), "hashline-grep-zero-maximum-"));
       try {
@@ -351,7 +290,6 @@ test("zero-maximum quantifiers → real grep matches the active capture", async 
           pattern,
           literal: false,
           anchors: true,
-          multiline,
           ignoreCase,
         });
         assert.equal(result.isError, undefined, JSON.stringify(result));
@@ -386,10 +324,7 @@ test("JS syntax boundary → executes constructs requiring JS", async (t) => {
         ignoreCase: false,
       });
       assert.equal(result.isError, undefined, JSON.stringify(reportOf(result, "grep")));
-      assert.equal(
-        grepCounts(result).matches,
-        jsLines("😀\naba\nab\n", [pattern], false, false).length,
-      );
+      assert.equal(grepCounts(result).matches, jsLines("😀\naba\nab\n", [pattern], false).length);
     });
   }
 });
@@ -400,23 +335,14 @@ test("zero-width assertions at LF and CRLF boundaries → match only empty physi
   const path = join(directory, "fixture.txt");
   await writeFile(path, "a\nb\r\nc\n\nd\r\n\r\nx y\n");
   const tool = makeGrepOverride(directory, DEFAULT_CONFIG);
-  for (const [pattern, multiline] of [
-    ["^$", false],
-    ["^ *$", false],
-    ["(?<![a-z])$", false],
-    ["^(?![a-z])", false],
-    ["(?<!\\w)(?!\\w)", false],
-    ["\\B", false],
-    ["\\B", true],
-  ] as const) {
-    await t.test(`${pattern} multiline=${multiline}`, async () => {
+  for (const pattern of ["^$", "^ *$", "(?<![a-z])$", "^(?![a-z])", "(?<!\\w)(?!\\w)", "\\B"]) {
+    await t.test(pattern, async () => {
       const result = await callTool(tool, {
         path,
         pattern,
         literal: false,
         anchors: true,
         ignoreCase: false,
-        multiline,
       });
       assert.equal(result.isError, undefined, JSON.stringify(reportOf(result, "grep")));
       const body = result.content[0];

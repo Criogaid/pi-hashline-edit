@@ -15,14 +15,10 @@ import { HashlineError } from "../core/errors.ts";
 import { serializePath } from "./path.ts";
 import type { OutcomeVariant, Report, SuccessFacts } from "./report-schema.ts";
 
-/** How grep presents matches; the tool's schema offers these and this module formats each. */
-export const GREP_OUTPUT_MODES = ["content", "files", "count"] as const;
-export type GrepOutputMode = (typeof GREP_OUTPUT_MODES)[number];
-
 /** UTF-16 units kept before the match column when a preview window is cut. */
 const GREP_PREVIEW_LEAD = 100;
 
-/** Content-mode file header: `<path> · <N> match(es)`. parseFileHeader is its TUI parser. */
+/** File header: `<path> · <N> match(es)`. parseFileHeader is its TUI parser. */
 function formatFileHeader(path: string, matches: number): string {
   return `${path} · ${matches} match${matches !== 1 ? "es" : ""}`;
 }
@@ -130,13 +126,10 @@ function narrowPreview(
   return fits(compact) ? compact : preview;
 }
 
-interface FormatMatchesOptions {
+interface MatchDisplayOptions {
   readonly cwd: string;
-  readonly files: readonly GrepFileMatch[];
-  readonly outputMode: GrepOutputMode;
   readonly context: number;
   readonly anchors: AnchorFormatter | undefined;
-  readonly signal: AbortSignal;
   readonly budget: OutputBudgets;
 }
 
@@ -145,13 +138,10 @@ interface PreviewMinimum {
   readonly units: number;
 }
 
-interface OutputBlock {
+/** Row indices count from the header at 0. A gap and its following row fit together. */
+interface ContentBlock {
   readonly lines: readonly string[];
   readonly matches: number;
-}
-
-/** Row indices count from the header at 0. A gap and its following row fit together. */
-interface ContentBlock extends OutputBlock {
   readonly invalidPath?: string;
   /** Rows that establish a narrower displayed preview. */
   readonly previewMinimums: readonly PreviewMinimum[];
@@ -187,7 +177,7 @@ function filePrefix(header: string, maxBytes: number) {
  */
 function contentBlock(
   { filePath, rows, snapshot }: GrepFileMatch,
-  { cwd, anchors, budget, context }: FormatMatchesOptions,
+  { cwd, anchors, budget, context }: MatchDisplayOptions,
 ): LineCollector<ContentBlock> {
   const columns = new Map(rows.map((match) => [match.lineNumber, match.column]));
   const displayPath = serializePath(cwd, filePath);
@@ -248,47 +238,13 @@ function contentBlock(
   };
 }
 
-async function formatMatches(options: FormatMatchesOptions): Promise<
-  | {
-      readonly mode: "content";
-      readonly blocks: readonly ContentBlock[];
-      readonly warnings: readonly SearchWarning[];
-    }
-  | {
-      readonly mode: Exclude<GrepOutputMode, "content">;
-      readonly blocks: readonly OutputBlock[];
-      readonly warnings: readonly [];
-    }
-> {
-  const { cwd, files, outputMode, context, signal } = options;
-  // Paths and counts state the searched snapshot as is; content rows come from a second read.
-  if (outputMode !== "content") {
-    const blocks = files.map(({ filePath, rows }) => {
-      const path = serializePath(cwd, filePath);
-      const matches = rows.length;
-      return { lines: [outputMode === "files" ? path : `${path}: ${matches}`], matches };
-    });
-    return { mode: outputMode, blocks, warnings: [] };
-  }
-  const blocks: ContentBlock[] = [];
-  const warnings: SearchWarning[] = [];
-  const results = await rereadMatches(files, context, signal, (file) =>
-    contentBlock(file, options),
-  );
-  for (const result of results) {
-    if ("warning" in result) warnings.push(result.warning);
-    else blocks.push(result.value);
-  }
-  return { mode: outputMode, blocks, warnings };
-}
-
 /** Fit whole rows, including any blank separator that belongs to a file header. */
-function fitPayload(blocks: Iterable<Iterable<string>>, separator: string, maxBytes: number) {
+function fitPayload(blocks: Iterable<Iterable<string>>, maxBytes: number) {
   const kept: string[] = [];
   const shown: number[] = [];
   let bytes = 0;
   for (const lines of blocks) {
-    let prefix = kept.length ? separator : "";
+    let prefix = kept.length ? "\n\n" : "";
     const start = kept.length;
     for (const line of lines) {
       bytes += rowBytes(line, prefix);
@@ -309,7 +265,8 @@ function fitPayload(blocks: Iterable<Iterable<string>>, separator: string, maxBy
  * a search that cannot confirm any result fails with SEARCH_INCOMPLETE instead.
  */
 export async function grepOutput(
-  options: Omit<FormatMatchesOptions, "files"> & {
+  options: MatchDisplayOptions & {
+    readonly signal: AbortSignal;
     readonly search: Omit<Awaited<ReturnType<typeof searchFiles>>, "warnings">;
     /** Scope and search warnings, in the order those stages produced them. */
     readonly warnings: readonly SearchWarning[];
@@ -325,7 +282,8 @@ export async function grepOutput(
   payloadShowsCounts?: true;
   next?: OutcomeVariant;
 }> {
-  const { cwd, search, warnings, missing, context, effectiveLimit, literalPipe, budget } = options;
+  const { cwd, search, warnings, missing, context, effectiveLimit, literalPipe, budget, signal } =
+    options;
   const searchFacts: SearchFacts = {
     scanLimit: search.scanLimitReached ? formatByteSize(MAX_UNNARROWED_SCAN_BYTES) : undefined,
     missing: missing.length ? [...missing] : undefined,
@@ -343,15 +301,15 @@ export async function grepOutput(
       },
     };
   }
-  const {
-    mode,
-    blocks,
-    warnings: rereadWarnings,
-  } = await formatMatches({
-    ...options,
-    files: search.files,
-  });
-  const diagnostics = [...warnings, ...rereadWarnings];
+  const blocks: ContentBlock[] = [];
+  const diagnostics = [...warnings];
+  const results = await rereadMatches(search.files, context, signal, (file) =>
+    contentBlock(file, options),
+  );
+  for (const result of results) {
+    if ("warning" in result) diagnostics.push(result.warning);
+    else blocks.push(result.value);
+  }
   if (!blocks.length && diagnostics.length)
     throw searchIncompleteError(
       "No matches could be displayed.",
@@ -361,35 +319,30 @@ export async function grepOutput(
       searchFacts,
     );
 
-  const separator = mode === "content" ? "\n\n" : "\n";
   const { kept, shown, truncated } = fitPayload(
     blocks.map(({ lines }) => lines),
-    separator,
     budget.grepBytes,
   );
   const invalidUtf8: string[] = [];
   let previewLimit = Infinity;
   let shownHits = 0;
   let next: OutcomeVariant | undefined;
-  if (mode === "content") {
-    for (const [index, count] of shown.entries()) {
-      // A file shown only by its header has no preview rows.
-      if (count <= 1) continue;
-      const block = blocks[index];
-      if (block.invalidPath !== undefined) invalidUtf8.push(block.invalidPath);
-      const minimum = block.previewMinimums.findLast(({ index }) => index < count);
-      previewLimit = Math.min(previewLimit, minimum?.units ?? Infinity);
-      shownHits += block.hitIndices.findLastIndex((hit) => hit < count) + 1;
-    }
-    if (truncated && context > 0) {
-      const withoutContext = fitPayload(
-        blocks.map((block) => block.withoutContext),
-        separator,
-        budget.grepBytes,
-      ).shown;
-      const hitCount = withoutContext.reduce((sum, count) => sum + Math.max(0, count - 1), 0);
-      if (hitCount > shownHits) next = "contextRows";
-    }
+  for (const [index, count] of shown.entries()) {
+    // A file shown only by its header has no preview rows.
+    if (count <= 1) continue;
+    const block = blocks[index];
+    if (block.invalidPath !== undefined) invalidUtf8.push(block.invalidPath);
+    const minimum = block.previewMinimums.findLast(({ index }) => index < count);
+    previewLimit = Math.min(previewLimit, minimum?.units ?? Infinity);
+    shownHits += block.hitIndices.findLastIndex((hit) => hit < count) + 1;
+  }
+  if (truncated && context > 0) {
+    const withoutContext = fitPayload(
+      blocks.map((block) => block.withoutContext),
+      budget.grepBytes,
+    ).shown;
+    const hitCount = withoutContext.reduce((sum, count) => sum + Math.max(0, count - 1), 0);
+    if (hitCount > shownHits) next = "contextRows";
   }
   return {
     payload: kept.join(""),
@@ -403,8 +356,8 @@ export async function grepOutput(
       invalidUtf8: invalidUtf8.length ? invalidUtf8 : undefined,
       diagnostics: diagnostics.length ? searchDiagnostics(diagnostics, cwd, budget) : undefined,
     },
-    // One complete content or count block already states its path and match count.
-    payloadShowsCounts: (!truncated && blocks.length === 1 && mode !== "files") || undefined,
+    // A single complete file block states its path and match count.
+    payloadShowsCounts: (!truncated && blocks.length === 1) || undefined,
     next,
   };
 }

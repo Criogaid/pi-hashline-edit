@@ -65,14 +65,12 @@ export const MATRIX_QUANTIFIERS = ["", "?", "*", "+", "*?", "+?", "{0}", "{2}", 
 export const MATRIX_CONTEXTS = ["bare", "sequence", "alternative", "capture", "OR query"] as const;
 
 export const MATRIX_IGNORE_CASE = [false, true] as const;
-const MATRIX_MULTILINE = [false, true] as const;
 
 export const MATRIX_AXES = {
   syntax: MATRIX_SYNTAX,
   quantifier: MATRIX_QUANTIFIERS,
   context: MATRIX_CONTEXTS,
   ignoreCase: MATRIX_IGNORE_CASE,
-  multiline: MATRIX_MULTILINE,
 } as const;
 
 export const MATRIX_INPUTS = [
@@ -105,7 +103,6 @@ export function matrixCase(
   quantifier: (typeof MATRIX_QUANTIFIERS)[number],
   context: (typeof MATRIX_CONTEXTS)[number],
   ignoreCase: boolean,
-  multiline: boolean,
 ): MatrixCase {
   const part = `(?:${atom})${quantifier}`;
   const patterns =
@@ -122,7 +119,7 @@ export function matrixCase(
     syntax,
     quantifier,
     context,
-    query: { patterns, ignoreCase, multiline, literal: false },
+    query: { patterns, ignoreCase, literal: false },
   };
 }
 
@@ -131,8 +128,7 @@ export function* matrixCases(): Generator<MatrixCase> {
     for (const quantifier of MATRIX_QUANTIFIERS)
       for (const context of MATRIX_CONTEXTS)
         for (const ignoreCase of MATRIX_IGNORE_CASE)
-          for (const multiline of MATRIX_MULTILINE)
-            yield matrixCase(syntax, quantifier, context, ignoreCase, multiline);
+          yield matrixCase(syntax, quantifier, context, ignoreCase);
 }
 
 export function acceptsNative(query: GrepQuery): boolean {
@@ -176,10 +172,8 @@ export function* pairedMatrixCases(): Generator<{ readonly query: GrepQuery }> {
         [`(?:${left}|${right})`],
         [left, right],
       ]) {
-        for (const ignoreCase of MATRIX_IGNORE_CASE) {
-          for (const multiline of [false, true])
-            yield { query: { patterns, ignoreCase, multiline, literal: false } };
-        }
+        for (const ignoreCase of MATRIX_IGNORE_CASE)
+          yield { query: { patterns, ignoreCase, literal: false } };
       }
     }
   }

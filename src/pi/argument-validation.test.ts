@@ -927,22 +927,6 @@ test("out-of-choice value → reason lists values and fix explains each choice",
         ["overwrite", "Fail if the target does not exist."],
       ],
     },
-    {
-      tool: makeGrepOverride(cwd, DEFAULT_CONFIG),
-      field: "outputMode",
-      values: ["unknown"],
-      args: (outputMode: unknown) => ({
-        anchors: true,
-        pattern: "text",
-        literal: true,
-        outputMode,
-      }),
-      choices: [
-        ["content", "Matches and context", "anchors", "file encoding"],
-        ["files", "Paths of the files", "only paths"],
-        ["count", "Matching lines per file", "total", "only counts"],
-      ],
-    },
   ] as const;
   for (const scenario of cases) {
     await t.test(`${scenario.tool.name}/${scenario.field}`, async () => {
@@ -981,12 +965,12 @@ test("unknown field is supplied → fix lists only the flat object's accepted fi
       field: "steps[0].op",
       fix: "Accepted fields: action, anchor, end, lines.",
     },
-    {
+    ...["bogus", "multiline", "outputMode"].map((field) => ({
       tool: grep,
-      args: { anchors: true, pattern: "text", literal: true, bogus: 1 },
-      field: "bogus",
+      args: { anchors: true, pattern: "text", literal: true, [field]: true },
+      field,
       fix: acceptedFields({ properties: schemaProperties(grep) }),
-    },
+    })),
   ]) {
     await assert.rejects(callTool(scenario.tool, scenario.args), (error: unknown) => {
       assert.deepEqual(argumentError(error).issues, [
@@ -994,6 +978,16 @@ test("unknown field is supplied → fix lists only the flat object's accepted fi
       ]);
       return true;
     });
+  }
+  for (const field of ["multiline", "outputMode"]) {
+    await assert.rejects(
+      callTool(
+        grep,
+        { anchors: true, pattern: "text", literal: true },
+        { afterValidation: { [field]: true } },
+      ),
+      rejectsArgument(field, /not allowed/),
+    );
   }
 });
 
@@ -1115,10 +1109,7 @@ test("read and grep content require a strict anchors boolean before and after ho
   const cwd = process.cwd();
   const scenarios = [
     { tool: makeReadOverride(cwd, DEFAULT_CONFIG), args: { path: "unused.txt" } },
-    ...[undefined, null, "content"].map((outputMode) => ({
-      tool: makeGrepOverride(cwd, DEFAULT_CONFIG),
-      args: { pattern: ["text"], literal: true, outputMode },
-    })),
+    { tool: makeGrepOverride(cwd, DEFAULT_CONFIG), args: { pattern: ["text"], literal: true } },
   ];
   for (const { tool, args } of scenarios) {
     for (const invalid of [undefined, null, "false", "true", 0, 1]) {
@@ -1141,18 +1132,6 @@ test("read and grep content require a strict anchors boolean before and after ho
           );
           return true;
         },
-      );
-    }
-  }
-});
-
-test("grep files and count reject supplied anchors that coerce to booleans", async () => {
-  const tool = makeGrepOverride(process.cwd(), DEFAULT_CONFIG);
-  for (const outputMode of ["files", "count"]) {
-    for (const anchors of ["false", "true", 0, 1]) {
-      await assert.rejects(
-        callTool(tool, { pattern: ["text"], literal: true, outputMode, anchors }),
-        rejectsArgument("anchors", /boolean/),
       );
     }
   }

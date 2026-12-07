@@ -15,7 +15,6 @@ import { listCandidates, type Candidate } from "./grep-candidates.ts";
 import { withRegexWorker } from "./regex-worker.ts";
 import { workerReplyDecoder } from "./regex-worker-contract.ts";
 import { fileReadWarning, throwIfCancelled, type SearchWarning } from "./error-text.ts";
-import { formatByteSize } from "./budgets.ts";
 
 /** Matching physical lines in ascending order, with the revision they were searched against. */
 export interface GrepFileMatch {
@@ -24,18 +23,16 @@ export interface GrepFileMatch {
   readonly snapshot: SearchFileSnapshot;
 }
 
-/** A matched file as it was searched; content output re-verifies it before display. */
+/** A matched file as it was searched. Output re-verifies it before display. */
 interface SearchFileSnapshot {
   readonly revision: string;
   readonly validUtf8: boolean;
 }
 
-/** Whole-file input of a multiline query; README's search limits link here. */
-const MAX_MULTILINE_SEARCH_BYTES = 64 * 1024 * 1024;
-/** Line-mode requests end after a line feed once they reach this many UTF-16 units. */
+/** Search requests end after a line feed once they reach this many UTF-16 units. */
 const SEARCH_CHUNK_UNITS = 1024 * 1024;
 /** Maximum UTF-16 code units in one physical line; independent of its encoded byte length. */
-const MAX_SEARCH_LINE_UNITS = MAX_MULTILINE_SEARCH_BYTES;
+const MAX_SEARCH_LINE_UNITS = 64 * 1024 * 1024;
 const MAX_SEARCH_HEAP_MB = 512;
 const MAX_SEARCH_WORKERS = 4;
 const SEARCH_WORKERS = Math.max(1, Math.min(MAX_SEARCH_WORKERS, availableParallelism() - 1));
@@ -43,12 +40,8 @@ const SEARCH_WORKERS = Math.max(1, Math.min(MAX_SEARCH_WORKERS, availableParalle
 const MAX_UNCOMMITTED_FILES = 16 * SEARCH_WORKERS;
 
 class SearchFileLimitError extends Error {
-  constructor(multiline: boolean) {
-    super(
-      multiline
-        ? `Multiline search requires a file of at most ${formatByteSize(MAX_MULTILINE_SEARCH_BYTES)}.`
-        : `Search requires lines of at most ${MAX_SEARCH_LINE_UNITS} UTF-16 code units.`,
-    );
+  constructor() {
+    super(`Search requires lines of at most ${MAX_SEARCH_LINE_UNITS} UTF-16 code units.`);
   }
 }
 
@@ -101,8 +94,7 @@ function selectLines(source: string, offset: number, wanted: readonly number[], 
 }
 
 /**
- * Match one file. Without multiline each line matches alone, so requests split after a
- * line feed; a multiline query sends the whole file. A skipped NUL file can leave a failed worker.
+ * Match one file in chunks ending at line feeds. A skipped NUL file can leave a failed worker.
  */
 async function searchFile(
   { filePath, lines: wanted }: Candidate,
@@ -149,14 +141,9 @@ async function searchFile(
   /** Past a search limit, which counts only if the rest of the scan finds no NUL. */
   let oversized = false;
   const stats = await scanTextFile(filePath, {
-    onChunk: async (text, bytesRead) => {
+    onChunk: async (text) => {
       // A later NUL makes earlier regex results and failures irrelevant.
       if (oversized || evaluationFailure) return;
-      if (query.multiline) {
-        oversized = bytesRead > MAX_MULTILINE_SEARCH_BYTES;
-        pending = oversized ? "" : pending + text;
-        return;
-      }
       let start = 0;
       for (;;) {
         const lf = text.indexOf("\n", start);
@@ -203,8 +190,7 @@ async function searchFile(
   });
   if (stats.hasNul) return evaluationFailure ? { kind: "restart" } : NO_MATCH;
   if (evaluationFailure) throw evaluationFailure.error;
-  if (oversized || lineUnits > MAX_SEARCH_LINE_UNITS)
-    throw new SearchFileLimitError(query.multiline);
+  if (oversized || lineUnits > MAX_SEARCH_LINE_UNITS) throw new SearchFileLimitError();
   await send(pending);
   if (!rows.length) return NO_MATCH;
   return {

@@ -282,8 +282,8 @@ function alternatives(nodes: readonly AST.Alternative[], ctx: Context, position:
 }
 
 /**
- * rg patterns, one per query pattern, whose matching lines include every line the query
- * matches without multiline; undefined when parsing or translation exceeds supported budgets.
+ * One rg pattern per query pattern. Each covers every physical line the query matches.
+ * Returns undefined when parsing or translation exceeds the supported budgets.
  */
 export function lineCandidatePatterns(query: GrepQuery): string[] | undefined {
   const ctx: Context = {

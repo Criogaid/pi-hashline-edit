@@ -10,63 +10,13 @@ export interface GrepQuery {
   readonly patterns: readonly string[];
   readonly literal: boolean;
   readonly ignoreCase: boolean;
-  readonly multiline: boolean;
 }
 export interface SearchInput {
-  /** Decoded physical lines with original terminators. Multiline needs the whole file.
-   * Result line numbers start at 1 in this input, including when line mode receives a subset. */
+  /** Decoded physical lines with their terminators. Line numbers start at 1 in this input. */
   readonly source: string;
   readonly query: GrepQuery;
   readonly limit: number;
 }
-type Rows = SearchResult["lines"];
-
-function mergeRows(left: Rows, right: Rows, limit: number): Rows {
-  const result: Rows = [];
-  let a = 0;
-  let b = 0;
-  while (result.length < limit && (a < left.length || b < right.length)) {
-    if (b === right.length || (a < left.length && left[a].lineNumber < right[b].lineNumber))
-      result.push(left[a++]);
-    else if (a === left.length || right[b].lineNumber < left[a].lineNumber) result.push(right[b++]);
-    else {
-      result.push({
-        lineNumber: left[a].lineNumber,
-        column: Math.min(left[a++].column, right[b++].column),
-      });
-    }
-  }
-  return result;
-}
-
-function multilineRows(source: string, regex: RegExp, limit: number): Rows {
-  const rows: Rows = [];
-  let nextStart = 0;
-  let lineNumber = 0;
-  for (const match of source.matchAll(regex)) {
-    // An EOF-only match after LF needs no walk over the preceding physical lines.
-    if (match.index === source.length && source.endsWith("\n")) break;
-    const last = match.index + Math.max(0, match[0].length - 1);
-    // Visit a physical line only once. Later matches on it cannot move its first column.
-    while (nextStart < source.length && nextStart <= last) {
-      const start = nextStart;
-      const lf = source.indexOf("\n", start);
-      const end = lf === -1 ? source.length : lf;
-      nextStart = end + 1;
-      lineNumber++;
-      if (end < match.index) continue;
-      rows.push({ lineNumber, column: Math.max(0, match.index - start) });
-      if (rows.length === limit) return rows;
-    }
-  }
-  return rows;
-}
-
-const queryRegexes = ({ patterns, literal, ignoreCase }: GrepQuery) =>
-  patterns.map((pattern) =>
-    buildRegex(pattern, literal, ignoreCase ? `${GREP_FLAGS}i` : GREP_FLAGS),
-  );
-
 /** The first match column of one physical line, or undefined when no pattern matches it. */
 function lineColumn(regexes: readonly RegExp[], text: string): number | undefined {
   let column = Infinity;
@@ -78,9 +28,13 @@ function lineColumn(regexes: readonly RegExp[], text: string): number | undefine
   return column === Infinity ? undefined : column;
 }
 
-/** Each line of source, as line feeds separate it, matched alone. */
-function lineRows(source: string, regexes: readonly RegExp[], limit: number): Rows {
-  const lines: Rows = [];
+/** Match each physical line independently using JavaScript regex semantics. */
+export function searchText({ source: raw, query, limit }: SearchInput): SearchResult {
+  const source = normalizeLineEndings(raw);
+  const { patterns, literal, ignoreCase } = query;
+  const flags = ignoreCase ? `${GREP_FLAGS}i` : GREP_FLAGS;
+  const regexes = patterns.map((pattern) => buildRegex(pattern, literal, flags));
+  const lines: SearchResult["lines"] = [];
   for (let start = 0, lineNumber = 1; start < source.length && lines.length < limit; lineNumber++) {
     const separator = source.indexOf("\n", start);
     const end = separator === -1 ? source.length : separator;
@@ -88,17 +42,5 @@ function lineRows(source: string, regexes: readonly RegExp[], limit: number): Ro
     if (column !== undefined) lines.push({ lineNumber, column });
     start = end + 1;
   }
-  return lines;
-}
-
-/** Inputs have passed the tool boundary; RegExp owns all syntax and matching semantics. */
-export function searchText({ source: raw, query, limit }: SearchInput): SearchResult {
-  const source = normalizeLineEndings(raw);
-  const regexes = queryRegexes(query);
-  let lines: Rows = [];
-  if (query.multiline) {
-    for (const regex of regexes)
-      lines = mergeRows(lines, multilineRows(source, regex, limit), limit);
-  } else lines = lineRows(source, regexes, limit);
   return { lines };
 }

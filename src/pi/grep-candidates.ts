@@ -107,7 +107,7 @@ export async function listCandidates(options: {
 
   /** Narrowing listings, most selective first; each is derived only when the one before gives way. */
   function* patternStages(): Generator<PatternStage> {
-    const patterns = query.multiline ? undefined : lineCandidatePatterns(query);
+    const patterns = lineCandidatePatterns(query);
     if (patterns) {
       const patternArgs = patterns.flatMap((pattern) => [RG_PATTERN_FLAG, pattern]);
       yield {

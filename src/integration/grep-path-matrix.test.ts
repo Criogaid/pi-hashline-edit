@@ -14,7 +14,7 @@ import { callTool } from "../pi/tool-call.testing.ts";
 import { acceptsNative } from "../core/search-matrix.testing.ts";
 import { rejectsArgument } from "../pi/argument-error.testing.ts";
 
-test("Cartesian literal mode × case override × line mode × bytes → the real grep path agrees with JS", async (t) => {
+test("Cartesian literal mode × case override × bytes → the real grep path agrees with JS", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "hl-grep-path-matrix-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const source = "a.b\naxb\n[ab]\na|b\n-e\n\\K\nK\na\nb\na�b\n😀\nk\nK\nK\ns\nS\nſ\n";
@@ -51,67 +51,59 @@ test("Cartesian literal mode × case override × line mode × bytes → the real
   for (const pattern of patterns) {
     for (const literal of [false, true]) {
       for (const ignoreCase of [false, true]) {
-        for (const multiline of [false, true]) {
-          const params = {
-            anchors: true,
-            pattern,
-            literal,
-            ignoreCase,
-            multiline,
-            outputMode: "count",
-            limit,
-          };
-          const query = { patterns: [pattern], literal, ignoreCase, multiline };
-          const context = JSON.stringify(params);
-          candidates.clear();
-          if (!literal && !acceptsNative(query)) {
-            await assert.rejects(callTool(tool, params), rejectsArgument("pattern[0]"), context);
-            assert.equal(candidates.size, 0, context);
-            rejected++;
-            continue;
-          }
-          const expected = inputs
-            .map((input) => ({
-              name: input.name,
-              rows: searchText({ source: input.bytes.toString("utf8"), query, limit }).lines,
-            }))
-            .filter((input) => input.rows.length > 0);
-          const actual = await callTool(tool, params);
-          calls++;
-          assert.equal(
-            actual.isError,
-            undefined,
-            `${context}: ${JSON.stringify(reportOf(actual, "grep"))}`,
-          );
-          assert.equal(
-            grepCounts(actual).matches,
-            expected.reduce((sum, input) => sum + input.rows.length, 0),
-            context,
-          );
-          assert.equal(grepCounts(actual).files, expected.length, context);
-          for (const input of expected) {
-            nativeMatchingFiles++;
-            const listed = candidates.get(input.name);
-            assert.ok(listed !== undefined, `${context}: rg dropped ${input.name}`);
-            for (const row of input.rows) {
-              assert.ok(
-                listed === "all" || listed.includes(row.lineNumber),
-                `${context}: rg dropped ${input.name}:${row.lineNumber}`,
-              );
-            }
-          }
-          extraCandidates += [...candidates.keys()].filter(
-            (name) => !expected.some((input) => input.name === name),
-          ).length;
-          if (expected.length) {
-            const body = actual.content[0];
-            assert.ok(body.type === "text");
-            assert.deepEqual(
-              body.text.split("\n").sort(),
-              expected.map((input) => `${input.name}: ${input.rows.length}`).sort(),
-              context,
+        const params = {
+          anchors: true,
+          pattern,
+          literal,
+          ignoreCase,
+          limit,
+        };
+        const query = { patterns: [pattern], literal, ignoreCase };
+        const context = JSON.stringify(params);
+        candidates.clear();
+        if (!literal && !acceptsNative(query)) {
+          await assert.rejects(callTool(tool, params), rejectsArgument("pattern[0]"), context);
+          assert.equal(candidates.size, 0, context);
+          rejected++;
+          continue;
+        }
+        const expected = inputs
+          .map((input) => ({
+            name: input.name,
+            rows: searchText({ source: input.bytes.toString("utf8"), query, limit }).lines,
+          }))
+          .filter((input) => input.rows.length > 0);
+        const actual = await callTool(tool, params);
+        calls++;
+        assert.equal(
+          actual.isError,
+          undefined,
+          `${context}: ${JSON.stringify(reportOf(actual, "grep"))}`,
+        );
+        assert.equal(
+          grepCounts(actual).matches,
+          expected.reduce((sum, input) => sum + input.rows.length, 0),
+          context,
+        );
+        assert.equal(grepCounts(actual).files, expected.length, context);
+        for (const input of expected) {
+          nativeMatchingFiles++;
+          const listed = candidates.get(input.name);
+          assert.ok(listed !== undefined, `${context}: rg dropped ${input.name}`);
+          for (const row of input.rows) {
+            assert.ok(
+              listed === "all" || listed.includes(row.lineNumber),
+              `${context}: rg dropped ${input.name}:${row.lineNumber}`,
             );
           }
+        }
+        extraCandidates += [...candidates.keys()].filter(
+          (name) => !expected.some((input) => input.name === name),
+        ).length;
+        if (expected.length) {
+          const body = actual.content[0];
+          assert.ok(body.type === "text");
+          for (const input of expected) assert.ok(body.text.includes(input.name), context);
         }
       }
     }

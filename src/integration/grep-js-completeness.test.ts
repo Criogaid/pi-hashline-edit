@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 const { DEFAULT_CONFIG, makeGrepOverride } = await import("../pi/tool-factories.testing.ts");
-const MAX_MULTILINE_SEARCH_BYTES = 64 * 1024 * 1024;
+const MAX_LINE_UNITS = 64 * 1024 * 1024;
 
 import { reportOf } from "../pi/report.ts";
 const { grepCounts } = await import("../pi/grep-output.testing.ts");
@@ -34,7 +34,6 @@ test("JS grep: rg discovery retains ignore, hidden, glob, and binary rules", asy
     ...query,
     path: directory,
     glob: "!excluded.txt",
-    outputMode: "files",
   });
   assert.equal(result.isError, undefined, JSON.stringify(reportOf(result, "grep")));
   assert.equal(grepCounts(result).files, 3);
@@ -51,28 +50,23 @@ test("JS grep: rg discovery retains ignore, hidden, glob, and binary rules", asy
   assert.equal(grepCounts(explicit).matches, 1);
 });
 
-test("JS grep: physical rows, context, and limits agree across output modes", async (t) => {
+test("JS grep: physical rows, context, and limits are preserved", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "hl-grep-js-output-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const path = join(directory, "input.txt");
   await writeFile(path, "head\r\n😀\r\nab\ntail\n");
   const tool = makeGrepOverride(directory, DEFAULT_CONFIG);
-  for (const outputMode of ["content", "files", "count"] as const) {
-    const result = await callTool(tool, { ...query, path, outputMode, limit: 1, context: 1 });
-    assert.equal(result.isError, undefined, JSON.stringify(reportOf(result, "grep")));
-    assert.equal(grepCounts(result).matches, 1);
-    assert.equal(grepCounts(result).files, 1);
-    assert.equal(reportOf(result, "grep")?.matchLimit, 1);
-    const body = result.content[0];
-    assert.ok(body.type === "text");
-    if (outputMode === "content") {
-      assert.match(body.text, /1#[0-9A-Z]+§head/);
-      assert.match(body.text, /2#[0-9A-Z]+§😀/);
-      assert.match(body.text, /3#[0-9A-Z]+§ab/);
-      assert.doesNotMatch(body.text, /§tail/);
-    } else if (outputMode === "count") assert.match(body.text, /input\.txt: 1/);
-    else assert.match(body.text, /input\.txt/);
-  }
+  const result = await callTool(tool, { ...query, path, limit: 1, context: 1 });
+  assert.equal(result.isError, undefined, JSON.stringify(reportOf(result, "grep")));
+  assert.equal(grepCounts(result).matches, 1);
+  assert.equal(grepCounts(result).files, 1);
+  assert.equal(reportOf(result, "grep")?.matchLimit, 1);
+  const body = result.content[0];
+  assert.ok(body.type === "text");
+  assert.match(body.text, /1#[0-9A-Z]+§head/);
+  assert.match(body.text, /2#[0-9A-Z]+§😀/);
+  assert.match(body.text, /3#[0-9A-Z]+§ab/);
+  assert.doesNotMatch(body.text, /§tail/);
 });
 
 test("JS grep: malformed UTF-8 matches the preview text without editable anchors", async (t) => {
@@ -113,7 +107,6 @@ test("line length at the limit → only LF and CRLF terminators are excluded", a
       pattern: "a",
       literal: true,
       anchors: true,
-      outputMode: "count",
     });
     if (accepted) {
       assert.equal(result.isError, undefined, JSON.stringify(reportOf(result, "grep")));
@@ -124,41 +117,35 @@ test("line length at the limit → only LF and CRLF terminators are excluded", a
   }
 });
 
-test("oversized line or multiline input → explicit incomplete-search diagnostics", async (t) => {
+test("oversized line → explicit incomplete-search diagnostics", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "hl-grep-js-bound-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const path = join(directory, "large.txt");
   const good = join(directory, "good.txt");
-  const oversized = Buffer.alloc(MAX_MULTILINE_SEARCH_BYTES + 1, 0x61);
+  const oversized = Buffer.alloc(MAX_LINE_UNITS + 1, 0x61);
   await writeFile(good, "a\n");
   const tool = makeGrepOverride(directory, DEFAULT_CONFIG);
   for (const finalNewline of [false, true]) {
     await writeFile(path, finalNewline ? Buffer.concat([oversized, Buffer.from("\n")]) : oversized);
-    for (const multiline of [false, true]) {
-      for (const includeGood of [false, true]) {
-        await t.test(
-          `finalNewline=${finalNewline}, multiline=${multiline}, includeGood=${includeGood}`,
-          async () => {
-            const result = await callTool(tool, {
-              path: includeGood ? [path, good] : path,
-              pattern: "a",
-              literal: true,
-              anchors: true,
-              multiline,
-            });
-            const diagnostics = reportOf(result, "grep")?.diagnostics ?? "";
-            assert.match(diagnostics, /large\.txt/);
-            assert.match(diagnostics, multiline ? /MiB/ : /UTF-16 code units/);
-            if (includeGood) {
-              assert.equal(result.isError, undefined);
-              assert.equal(grepCounts(result).matches, 1);
-            } else {
-              assert.equal(result.isError, true);
-              assert.equal(reportOf(result, "grep")?.error, "SEARCH_INCOMPLETE");
-            }
-          },
-        );
-      }
+    for (const includeGood of [false, true]) {
+      await t.test(`finalNewline=${finalNewline}, includeGood=${includeGood}`, async () => {
+        const result = await callTool(tool, {
+          path: includeGood ? [path, good] : path,
+          pattern: "a",
+          literal: true,
+          anchors: true,
+        });
+        const diagnostics = reportOf(result, "grep")?.diagnostics ?? "";
+        assert.match(diagnostics, /large\.txt/);
+        assert.match(diagnostics, /UTF-16 code units/);
+        if (includeGood) {
+          assert.equal(result.isError, undefined);
+          assert.equal(grepCounts(result).matches, 1);
+        } else {
+          assert.equal(result.isError, true);
+          assert.equal(reportOf(result, "grep")?.error, "SEARCH_INCOMPLETE");
+        }
+      });
     }
   }
 });
@@ -174,10 +161,9 @@ test("real rg candidates → include every JS row and preserve confirmed output 
     ["miss.txt", Buffer.from("unrelated\n")],
   ] as const;
   for (const [name, bytes] of fixtures) await writeFile(join(directory, name), bytes);
-  for (const [pattern, ignoreCase, multiline, matches] of [
-    ["colou?r", true, false, 2],
-    ["a\\uFFFDb", false, false, 1],
-    ["alpha\\nbeta", false, true, 2],
+  for (const [pattern, ignoreCase, matches] of [
+    ["colou?r", true, 2],
+    ["a\\uFFFDb", false, 1],
   ] as const) {
     await t.test(`${pattern} ignoreCase=${ignoreCase} → identical confirmed results`, async () => {
       const candidates = new Map<string, CandidateLines>();
@@ -217,33 +203,29 @@ test("real rg candidates → include every JS row and preserve confirmed output 
           );
         },
       });
-      for (const outputMode of ["content", "files", "count"] as const) {
-        const params = {
-          path: directory,
-          pattern,
-          ignoreCase,
-          multiline,
-          literal: false,
-          anchors: true,
-          outputMode,
-        };
-        const actual = await callTool(filtered, params);
-        const expected = await callTool(full, params);
-        assert.equal(actual.isError, undefined, JSON.stringify(reportOf(actual, "grep")));
-        assert.equal(expected.isError, undefined, JSON.stringify(reportOf(expected, "grep")));
-        assert.equal(grepCounts(actual).matches, matches);
-        assert.equal(grepCounts(expected).matches, matches);
-        const actualText = actual.content[0];
-        const expectedText = expected.content[0];
-        assert.ok(actualText.type === "text" && expectedText.type === "text");
-        assert.deepEqual(actualText.text.split("\n").sort(), expectedText.text.split("\n").sort());
-      }
+      const params = {
+        path: directory,
+        pattern,
+        ignoreCase,
+        literal: false,
+        anchors: true,
+      };
+      const actual = await callTool(filtered, params);
+      const expected = await callTool(full, params);
+      assert.equal(actual.isError, undefined, JSON.stringify(reportOf(actual, "grep")));
+      assert.equal(expected.isError, undefined, JSON.stringify(reportOf(expected, "grep")));
+      assert.equal(grepCounts(actual).matches, matches);
+      assert.equal(grepCounts(expected).matches, matches);
+      const actualText = actual.content[0];
+      const expectedText = expected.content[0];
+      assert.ok(actualText.type === "text" && expectedText.type === "text");
+      assert.deepEqual(actualText.text.split("\n").sort(), expectedText.text.split("\n").sort());
       assert.ok(candidates.size > 0 && candidates.size < fixtures.length);
       for (const [name, bytes] of fixtures) {
         const path = join(directory, name);
         const rows = searchText({
           source: bytes.toString("utf8"),
-          query: { patterns: [pattern], literal: false, ignoreCase, multiline },
+          query: { patterns: [pattern], literal: false, ignoreCase },
           limit: bytes.length,
         }).lines;
         if (!rows.length) continue;
@@ -259,36 +241,33 @@ test("real rg candidates → include every JS row and preserve confirmed output 
   }
 });
 
-test("NUL past a search limit → skips oversized line and multiline files without diagnostics", async (t) => {
+test("NUL past a search limit → skips oversized lines without diagnostics", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "hl-grep-nul-limit-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const path = join(directory, "large-nul.txt");
   // Place NUL beyond the chunk that first exceeds the search limit.
-  const bytes = Buffer.alloc(MAX_MULTILINE_SEARCH_BYTES + 1024 * 1024, 0x61);
+  const bytes = Buffer.alloc(MAX_LINE_UNITS + 1024 * 1024, 0x61);
   const tool = makeGrepOverride(directory, DEFAULT_CONFIG);
   for (const hasNul of [true, false]) {
     bytes[bytes.length - 1] = hasNul ? 0 : 0x61;
     await writeFile(path, bytes);
-    for (const multiline of [false, true]) {
-      await t.test(`multiline=${multiline}, NUL=${hasNul}`, async () => {
-        const result = await callTool(tool, {
-          path,
-          pattern: "a",
-          literal: true,
-          anchors: true,
-          multiline,
-        });
-        const report = reportOf(result, "grep");
-        if (hasNul) {
-          assert.equal(result.isError, undefined, JSON.stringify(report));
-          assert.deepEqual(grepCounts(result), { matches: 0, files: 0 });
-          assert.equal(report?.diagnostics, undefined);
-        } else {
-          assert.equal(result.isError, true);
-          assert.equal(report?.error, "SEARCH_INCOMPLETE");
-          assert.match(report?.diagnostics ?? "", multiline ? /MiB/ : /UTF-16 code units/);
-        }
+    await t.test(`NUL=${hasNul}`, async () => {
+      const result = await callTool(tool, {
+        path,
+        pattern: "a",
+        literal: true,
+        anchors: true,
       });
-    }
+      const report = reportOf(result, "grep");
+      if (hasNul) {
+        assert.equal(result.isError, undefined, JSON.stringify(report));
+        assert.deepEqual(grepCounts(result), { matches: 0, files: 0 });
+        assert.equal(report?.diagnostics, undefined);
+      } else {
+        assert.equal(result.isError, true);
+        assert.equal(report?.error, "SEARCH_INCOMPLETE");
+        assert.match(report?.diagnostics ?? "", /UTF-16 code units/);
+      }
+    });
   }
 });

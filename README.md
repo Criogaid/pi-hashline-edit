@@ -74,7 +74,7 @@ The extension replaces Pi's `read`, `grep`, `edit`, and `write`, and adds `repla
 | Tool | What it does |
 | --- | --- |
 | `read` | Reads UTF-8 text, paginated within the model's output budget. `anchors: true` adds a header and edit anchors. `anchors: false` returns the lines alone, saving about a third of the tokens. CRLF shows as LF and standalone CR as `␍`. Images and files containing NUL bytes go to Pi's built-in read without a Hashline header. |
-| `grep` | Searches files and directories with JavaScript regex or literal text. The default `content` mode keeps file headers and line numbers. `anchors: true` adds edit anchors to valid UTF-8 rows. `anchors: false` requests plain numbered rows. `files` and `count` return paths and counts. A limit keeps the first matches in traversal order. Directory searches respect ignore rules except for files and directories a positive `glob` matches, and skip `.git` and linked directories even beneath a directory named in `path`. Name an ignored file or one of those directories in `path` to search it directly. |
+| `grep` | Searches files and directories line by line with JavaScript regex or literal text. Results include file headers and line numbers. `anchors: true` adds edit anchors to valid UTF-8 rows. `anchors: false` requests plain numbered rows. A limit keeps the first matches in traversal order. Directory searches respect ignore rules except for files and directories a positive `glob` matches, and skip `.git` and linked directories even beneath a directory named in `path`. Name an ignored file or one of those directories in `path` to search it directly. |
 | `edit` | Replaces, inserts, or deletes whole lines by anchor. All operations in one call apply to the same snapshot, or none apply. |
 | `replace` | Applies literal or regex substitutions across one file. Every rule must match, and overlapping matches reject the batch. |
 | `write` | Creates a file (`mode: "create"`) or overwrites one (`mode: "overwrite"`), using the content exactly as given. Missing parent directories are created. |
@@ -91,9 +91,9 @@ Path input normalizes several Unicode space characters, including U+202F, to ord
 
 Grep visits input paths in the order supplied and uses ripgrep's sorted directory traversal within each root. Repeated candidate paths are searched once, at their first occurrence. This is not global lexicographic sorting of full paths. A path that does not exist is listed in the report's `missing` (paths beyond the diagnostic block are counted in `omittedMissing`), and the other paths are still searched; the call fails with `PATH_NOT_FOUND` when every path is missing or a missing path contains a wildcard.
 
-Grep matches the LF view (the file's text with CRLF line endings shown as LF) with native JavaScript regexes under the `m` flag; `ignoreCase` adds `i`, and grep takes no other flags. Without `multiline`, each physical line is searched separately; with it, the whole file is searched and every physical line touched by a match is returned. Context rows do not count toward `limit`; when they are shown, a `--` row separates groups of rows that are not adjacent lines of one file. Content output re-reads matched files and omits any whose revision (the SHA-256 of its bytes) changed; `files` and `count` report the searched snapshot without a second read. Incomplete scans state their diagnostics or scan limit in the report.
+Grep searches each physical line of the LF view separately. CRLF line endings appear as LF in this view. Native JavaScript regexes use `m`, and `ignoreCase` adds `i`. Context rows do not count toward `limit`. A `--` row separates groups of rows that are not adjacent lines of one file when context is shown. Grep re-reads matched files and omits any whose revision, the SHA-256 of its bytes, changed. Incomplete scans state their diagnostics or scan limit in the report.
 
-The grep card displays file paths and count rows with terminal controls escaped. In `content` mode, match rows hide anchor hashes and fold shared indentation.
+The grep card escapes terminal controls in file headers, hides anchor hashes, and folds shared indentation in match and context rows.
 
 ### replace
 
@@ -121,7 +121,7 @@ An `edit` call puts its small locator first: `path`, `steps`, then optional `the
 
 The model sees each tool's full parameter schema; the definitions live in the tool files under [`src/pi/`](src/pi/).
 
-`read` and the default `content` mode of `grep` require an explicit JSON boolean for `anchors`. Omit `anchors` in `files` and `count` modes. With constrained sampling, the provider represents the omitted field as `null`.
+`read` and `grep` require an explicit JSON boolean for `anchors`.
 
 Every tool asks for constrained sampling (Pi's `constrainedSampling`: the provider restricts the model's output to the tool's strict JSON schema) where the provider supports it, so the model cannot emit fields or values the schema does not declare, or exceed edit's operation limit. Optional fields the call does not use are then written as `null`, including each edit operation's fields that its `action` does not take. For the same reason, grep's `pattern`, `path`, and `glob` take arrays only; on other providers Pi wraps a single string into an array.
 
@@ -205,7 +205,7 @@ If the first grep row has no room for a column range, the preview keeps a comple
 - Only UTF-8 text is edited; UTF-16 and legacy code pages are not supported.
 - Revision checks catch most concurrent changes, but there is no cross-process lock or multi-file transaction.
 - Overwrites keep symlinks pointing at their target. Before publishing, the tool checks that the path still resolves to the same location and that the target is a regular file with only one hard link.
-- Grep's [search limits](src/pi/grep-search.ts) allow multiline files up to 64 MiB and individual physical lines up to 64 × 1024² UTF-16 code units. Matching runs in at most four workers, each with a 512 MiB V8 old-generation heap limit; individual regex evaluations use the configured timeout.
+- Grep's [search limits](src/pi/grep-search.ts) allow up to 64 × 1024² UTF-16 code units per physical line. Matching runs in at most four workers, each with a 512 MiB V8 old-generation heap limit. Individual regex evaluations use the configured timeout.
 - When discovery falls back to every file in scope, it stops queuing files once their combined sizes reach the [256 MiB whole-scope budget](src/pi/grep-candidates.ts); the last queued file can cross that threshold. The report states when this prevents another file from being scanned. Ripgrep protocol records have a [16 MiB limit](src/pi/rg-process.ts), and its stderr is kept to 64 KiB, beginning and end. Unsupported or over-limit candidate analysis widens discovery; JavaScript still decides the matches.
 
 ## Development

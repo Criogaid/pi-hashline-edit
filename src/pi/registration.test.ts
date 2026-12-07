@@ -91,7 +91,7 @@ test("registered tools with or without Fusion → expose prompt rules and conver
         await t.test(`${tool.name}/Fusion ${actionFusion} → supports strict sampling`, () => {
           assert.deepEqual(tool.constrainedSampling, STRICT_SAMPLING);
           const strict = makeStrictJsonSchema(tool.parameters);
-          if (tool.name === "read") {
+          if (tool.name === "read" || tool.name === "grep") {
             assert.match(tool.description, /LINE#HASH/);
             assert.partialDeepStrictEqual(tool.parameters, {
               required: ["anchors"],
@@ -99,15 +99,6 @@ test("registered tools with or without Fusion → expose prompt rules and conver
             });
             assert.partialDeepStrictEqual(strict, {
               properties: { anchors: { type: "boolean" } },
-            });
-          }
-          if (tool.name === "grep") {
-            assert.partialDeepStrictEqual(tool.parameters, {
-              required: ["pattern", "literal"],
-              properties: { anchors: { type: "boolean" } },
-            });
-            assert.partialDeepStrictEqual(strict, {
-              properties: { anchors: { anyOf: [{ type: "boolean" }, { type: "null" }] } },
             });
           }
           if (tool.name === "edit") {
@@ -301,8 +292,6 @@ test("mutation cards use Fusion by default and explicit false removes command su
       "ignoreCase",
       "limit",
       "literal",
-      "multiline",
-      "outputMode",
       "path",
       "pattern",
     ]);

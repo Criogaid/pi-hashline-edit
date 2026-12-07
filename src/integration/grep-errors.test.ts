@@ -67,7 +67,7 @@ test("prefilter hits an unreadable path without matches → preserves the diagno
   const offered: string[] = [];
   const { warnings } = await listCandidates({
     scope: { cwd: directory, searchPaths: [directory], globs: [] },
-    query: { patterns: ["needle"], literal: true, ignoreCase: false, multiline: true },
+    query: { patterns: ["needle"], literal: true, ignoreCase: false },
     signal: new AbortController().signal,
     stopped: () => false,
     onCandidate: async ({ filePath }) => {

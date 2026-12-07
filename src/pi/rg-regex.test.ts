@@ -15,7 +15,6 @@ for (const [pattern, expected] of [
         patterns: [pattern],
         literal: false,
         ignoreCase: false,
-        multiline: false,
       }),
       [expected],
     );
@@ -30,7 +29,6 @@ test("deeply nested pattern → line candidates retain the native match", () => 
       patterns: [pattern],
       literal: false,
       ignoreCase: false,
-      multiline: false,
     });
     // An unavailable line analysis delegates candidate discovery to the file prefilter.
     assert.ok(

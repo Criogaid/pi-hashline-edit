@@ -112,8 +112,8 @@ test("installed extension argument failures → precise independent issues and h
   const cases = [
     {
       name: "grep",
-      args: { pattern: "text", literal: true, anchors: true, outputMode: "rows" },
-      fields: ["outputMode"],
+      args: { pattern: "text", literal: true, anchors: "true" },
+      fields: ["anchors"],
     },
     {
       name: "replace",
@@ -134,8 +134,8 @@ test("installed extension argument failures → precise independent issues and h
     },
     {
       name: "grep",
-      args: { pattern: "(", literal: false, anchors: true, outputMode: "rows", context: null },
-      fields: ["pattern[0]", "outputMode"],
+      args: { pattern: "(", literal: false, anchors: "true", context: null },
+      fields: ["pattern[0]", "anchors"],
     },
     {
       name: "replace",
@@ -177,7 +177,6 @@ test("installed extension argument failures → precise independent issues and h
         path: "diagnostic.txt",
         pattern: "42",
         literal: "true",
-        outputMode: "count",
       },
       fields: [],
     },

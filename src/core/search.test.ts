@@ -33,34 +33,18 @@ const cases = [
     ignoreCase: true,
   },
   {
-    name: "CRLF normalized before backreference",
-    pattern: "(a\\n)\\1",
-    source: "a\r\na\nb\n",
-    lines: [1, 2],
-    multiline: true,
-  },
-  {
     name: "empty matches on consecutive empty lines",
     pattern: "(?=^$)",
     source: "\n\r\n\n",
     lines: [1, 2, 3],
-    multiline: true,
   },
-  {
-    name: "match ends before next physical line",
-    pattern: "a\\n",
-    source: "a\r\nb\n",
-    lines: [1],
-    multiline: true,
-  },
-  { name: "line mode excludes separators", pattern: "\\n", source: "a\nb\n", lines: [] },
+  { name: "physical lines exclude separators", pattern: "\\n", source: "a\nb\n", lines: [] },
   { name: "empty file has no physical rows", pattern: "^$", source: "", lines: [] },
   {
     name: "terminal empty match stays on the unterminated physical line",
     pattern: "(?=$)",
     source: "ab",
     lines: [1],
-    multiline: true,
   },
   {
     name: "scoped flags stay native",
@@ -77,7 +61,6 @@ for (const scenario of cases) {
         patterns: [scenario.pattern],
         literal: false,
         ignoreCase: scenario.ignoreCase ?? false,
-        multiline: scenario.multiline ?? false,
       },
       limit: 100,
     });
@@ -88,27 +71,10 @@ for (const scenario of cases) {
   });
 }
 
-test("JS search: alternatives merge before the physical row limit", () => {
-  const result = searchText({
-    source: "zero\na\nb\nc\n",
-    query: {
-      patterns: ["c", "a\\nb", "(?=b)"],
-      literal: false,
-      ignoreCase: false,
-      multiline: true,
-    },
-    limit: 2,
-  });
-  assert.deepEqual(result.lines, [
-    { lineNumber: 2, column: 0 },
-    { lineNumber: 3, column: 0 },
-  ]);
-});
-
 test("JS search: columns retain UTF-16 positions inside supplementary characters", () => {
   const result = searchText({
     source: "😀x\n",
-    query: { patterns: ["\\uDE00"], literal: false, ignoreCase: false, multiline: false },
+    query: { patterns: ["\\uDE00"], literal: false, ignoreCase: false },
     limit: 1,
   });
   assert.deepEqual(result.lines, [{ lineNumber: 1, column: 1 }]);
@@ -117,7 +83,7 @@ test("JS search: columns retain UTF-16 positions inside supplementary characters
 test("CR before CRLF or at EOF → line matches point to the retained CR", () => {
   const result = searchText({
     source: "plain\r\nneedle\r\r\n\ntail\r",
-    query: { patterns: ["\\r$"], literal: false, ignoreCase: false, multiline: false },
+    query: { patterns: ["\\r$"], literal: false, ignoreCase: false },
     limit: 10,
   });
   assert.deepEqual(result.lines, [
@@ -126,10 +92,10 @@ test("CR before CRLF or at EOF → line matches point to the retained CR", () =>
   ]);
 });
 
-test("line-mode alternatives under a row limit → return the first row with its leftmost match", () => {
+test("alternatives under a row limit → return the first row with its leftmost match", () => {
   const result = searchText({
     source: "skip\nxba\nb\na\n",
-    query: { patterns: ["a", "b"], literal: true, ignoreCase: false, multiline: false },
+    query: { patterns: ["a", "b"], literal: true, ignoreCase: false },
     limit: 1,
   });
   assert.deepEqual(result.lines, [{ lineNumber: 2, column: 1 }]);

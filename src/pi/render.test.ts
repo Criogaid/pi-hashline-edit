@@ -581,37 +581,6 @@ test("grep content groups with row-like filenames → headers do not affect row 
   ]);
 });
 
-test("grep files mode with header-like and anchor-like names → preserves complete paths", () => {
-  initTheme("dark");
-  const tool = makeGrepOverride(process.cwd(), DEFAULT_CONFIG);
-  const paths = ["a · 1 match", "1#ABCD§name"];
-  const rendered = tool.renderResult(
-    { content: [{ type: "text", text: paths.join("\n") }], details: undefined },
-    { isPartial: false, expanded: true },
-    theme,
-    {
-      args: { pattern: ["needle"], literal: true, anchors: true, outputMode: "files" },
-      toolCallId: "test",
-      invalidate() {},
-      lastComponent: undefined,
-      state: {},
-      cwd: process.cwd(),
-      executionStarted: true,
-      durationMs: undefined,
-      outputPad: 1,
-      keyText: () => "",
-      keyHint: (_key: string, description: string) => description,
-      argsComplete: true,
-      isPartial: false,
-      expanded: true,
-      showImages: false,
-      isError: false,
-    },
-  );
-  const lines = rendered.render(120).map((line) => stripVTControlCharacters(line).trimEnd());
-  for (const path of paths) assert.ok(lines.includes(path), JSON.stringify(lines));
-});
-
 test("grep renders anchored and plain groups with shared width and folded indentation", () => {
   initTheme("dark");
   const raw = [
@@ -676,40 +645,6 @@ test("terminal controls in grep output → display as literal escapes", async (t
       `plain ${escaped}`,
     ]);
   });
-
-  for (const outputMode of ["files", "count"] as const) {
-    await t.test(outputMode, () => {
-      initTheme("dark");
-      const cwd = process.cwd();
-      const tool = makeGrepOverride(cwd, DEFAULT_CONFIG);
-      const suffix = outputMode === "count" ? ": 1" : "";
-      const options = { expanded: true, isPartial: false };
-      const rendered = tool.renderResult(
-        { content: [{ type: "text", text: `exam\u007fple.txt${suffix}` }], details: undefined },
-        options,
-        theme,
-        {
-          ...options,
-          ...hints,
-          args: { pattern: ["needle"], literal: true, anchors: true, outputMode },
-          argsComplete: true,
-          cwd,
-          executionStarted: true,
-          invalidate() {},
-          isError: false,
-          keyText: () => "",
-          lastComponent: undefined,
-          outputPad: 1,
-          showImages: false,
-          state: {},
-          toolCallId: "grep-path-controls",
-          durationMs: undefined,
-        },
-      );
-      const output = stripVTControlCharacters(rendered.render(120).join("\n")).trimEnd();
-      assert.equal(output, String.raw`exam\u007fple.txt${suffix}`);
-    });
-  }
 });
 
 test("grep gap row between two groups of one file → TUI keeps it between their aligned rows", () => {

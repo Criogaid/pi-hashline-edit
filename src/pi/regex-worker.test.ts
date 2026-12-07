@@ -18,7 +18,7 @@ test("input-type inherited from eval → both file workers run with other flags 
     const flags = await run(probe.href, {});
     assert.ok(flags.includes('--no-warnings'));
     assert.deepEqual(flags, process.execArgv);
-    const search = await run(${JSON.stringify(grepEntry)}, { source: 'safe', query: { patterns: ['safe'], literal: false, ignoreCase: false, multiline: false }, limit: 10 });
+    const search = await run(${JSON.stringify(grepEntry)}, { source: 'safe', query: { patterns: ['safe'], literal: false, ignoreCase: false }, limit: 10 });
     assert.equal(search.lines.length, 1);
     const replacement = await run(${JSON.stringify(replaceEntry)}, { source: 'safe', rules: [{ find: 'safe', replace: 'changed', literal: false }] });
     assert.equal(replacement.text, 'changed');

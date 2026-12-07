@@ -16,7 +16,6 @@ import { formatByteSize, leadingEntriesWithin, outputBudgetsFor } from "./budget
 import { DEFAULT_CONFIG } from "./tool-factories.testing.ts";
 import { makeEditOverride } from "./tool-factories.testing.ts";
 import { describeEditFailure } from "./failure-context.ts";
-import { grepOutput } from "./grep-output.ts";
 import { registerModelBudgets } from "./model-budgets.ts";
 import { describeMutationFailure } from "./mutation-result.ts";
 import { reportOf } from "./report.ts";
@@ -110,47 +109,6 @@ test("model row allowance grows → anchor failures return complete observations
   for (const report of reports) {
     assert.equal(report.publication, "NOT_PUBLISHED");
     assert.ok(report.next?.includes("intended target"));
-  }
-});
-
-test("model budget grows → grep payload and diagnostics use that call's allowances", async () => {
-  const paths = Array.from({ length: 3_000 }, () => "中文🙂".repeat(3));
-  const payload = paths.join("\n");
-  const warning = "opening\n" + "中文🙂".repeat(800) + "\nfinal cause";
-  const outputs = await Promise.all(
-    [small, large].map((budget) =>
-      grepOutput({
-        signal: new AbortController().signal,
-        cwd: process.cwd(),
-        missing: [],
-        anchors: createAnchorFormatter(DEFAULT_CONFIG.hashLen),
-        context: 0,
-        outputMode: "files",
-        search: {
-          files: paths.map((path) => ({
-            filePath: join(process.cwd(), path),
-            rows: [],
-            snapshot: { revision: "", validUtf8: true },
-          })),
-          scanLimitReached: false,
-          matchLimitReached: false,
-        },
-        warnings: [{ reason: warning }],
-        effectiveLimit: 3_000,
-        literalPipe: false,
-        budget,
-      }),
-    ),
-  );
-  assert.equal(outputs[0].facts.outputLimit, formatByteSize(small.grepBytes));
-  assert.equal(outputs[1].payload, payload);
-  assert.equal(outputs[1].facts.outputLimit, undefined);
-  assert.ok(Buffer.byteLength(outputs[0].facts.diagnostics!) <= small.fieldBytes);
-  assert.equal(outputs[1].facts.diagnostics, warning);
-  for (const output of outputs) {
-    assert.ok(output.facts.diagnostics?.startsWith("opening"));
-    assert.ok(output.facts.diagnostics?.endsWith("final cause"));
-    assert.ok(!output.facts.diagnostics?.includes("\uFFFD"));
   }
 });
 

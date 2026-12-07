@@ -17,8 +17,6 @@ export function grepCounts(result: Parameters<typeof reportOf>[0]): {
   const payload = result.content?.[0];
   assert.ok(payload?.type === "text");
   const header = parseFileHeader(payload.text.split("\n")[0]);
-  if (header) return { matches: Number.parseInt(header.summary, 10), files: 1 };
-  const count = /^.+: (\d+)$/.exec(payload.text);
-  assert.ok(count, `Missing grep counts: ${payload.text}`);
-  return { matches: Number(count[1]), files: 1 };
+  assert.ok(header, `Missing grep file header: ${payload.text}`);
+  return { matches: Number.parseInt(header.summary, 10), files: 1 };
 }

@@ -137,7 +137,6 @@ async function runChild(
     patterns: query.patterns,
     literal: query.literal ?? false,
     ignoreCase: query.ignoreCase ?? false,
-    multiline: false,
   };
   const search = () =>
     searchFiles({

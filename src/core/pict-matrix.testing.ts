@@ -37,9 +37,9 @@ export function pictMatrix() {
       pairCount += actual;
     }
   }
-  const { syntax, quantifier, context, ignoreCase, multiline } = MATRIX_AXES;
-  const cases = rows.map(([s, q, c, i, m]) =>
-    matrixCase(syntax[s], quantifier[q], context[c], ignoreCase[i], multiline[m]),
+  const { syntax, quantifier, context, ignoreCase } = MATRIX_AXES;
+  const cases = rows.map(([s, q, c, i]) =>
+    matrixCase(syntax[s], quantifier[q], context[c], ignoreCase[i]),
   );
   return { cases, pairCount };
 }
