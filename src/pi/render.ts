@@ -10,6 +10,8 @@
  */
 
 import {
+  getLanguageFromPath,
+  highlightCode,
   renderDiff,
   type KeybindingHints,
   type Theme,
@@ -19,6 +21,7 @@ import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import { getCapabilities, hyperlink, Text, type Component } from "@earendil-works/pi-tui";
 import { pathToFileURL } from "node:url";
 import { inspect } from "node:util";
+import type { HashlineRow } from "./anchor-format.ts";
 import { canonicalPath, shortenHomePath } from "./path.ts";
 import type { MutationToolName, Report, ReportTool } from "./report-schema.ts";
 import { renderReport, reportEntries, reportOf, detailsReport } from "./report.ts";
@@ -306,6 +309,53 @@ export function escapeControls(text: string): string {
 /** Style a literal output row after escaping terminal controls. */
 export function renderPlainOutputLine(line: string, theme: Theme): string {
   return theme.fg("toolOutput", escapeControls(line));
+}
+
+/**
+ * Render one file's numbered rows for a read or grep card: dim line numbers padded to
+ * `lineNoWidth`, tabs as three spaces as in Pi's cards, and the indentation that every
+ * non-blank row shares folded behind a dim `›`. Each run of consecutive line numbers is
+ * syntax-highlighted by the file's language as one block, so a multi-line construct
+ * colors correctly inside a run and never across a gap. A run falls back to the
+ * `toolOutput` color when the language is unknown or the highlighter returns a different
+ * row count. Returns one display row per input row.
+ */
+export function renderCodeRows(
+  path: string,
+  rows: readonly HashlineRow[],
+  lineNoWidth: number,
+  theme: Theme,
+): string[] {
+  const texts = rows.map((row) => escapeControls(row.content.replace(/\t/g, "   ")));
+  // Blank rows show no indentation, so they do not limit the fold.
+  let base = Infinity;
+  for (const text of texts) {
+    const indent = /^ */.exec(text)![0].length;
+    if (indent < text.length) base = Math.min(base, indent);
+  }
+  if (base === Infinity) base = 0;
+  const marker = base > 0 ? `${theme.fg("dim", "›")} ` : "";
+  const lang = getLanguageFromPath(path);
+  const out: string[] = [];
+  for (let start = 0; start < rows.length; ) {
+    let end = start + 1;
+    while (end < rows.length && Number(rows[end].lineNo) === Number(rows[end - 1].lineNo) + 1)
+      end++;
+    const run = texts.slice(start, end).map((text) => text.slice(base));
+    const highlighted = lang ? highlightCode(run.join("\n"), lang) : undefined;
+    const rendered =
+      highlighted?.length === run.length
+        ? highlighted
+        : run.map((text) => theme.fg("toolOutput", text));
+    for (let i = start; i < end; i++)
+      out.push(
+        theme.fg("dim", `   ${rows[i].lineNo.padStart(lineNoWidth)}: `) +
+          marker +
+          rendered[i - start],
+      );
+    start = end;
+  }
+  return out;
 }
 
 /** Format raw call arguments under a dim label. */

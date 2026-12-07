@@ -15,8 +15,6 @@ import { access, readFile, stat } from "node:fs/promises";
 import {
   createReadToolDefinition,
   detectSupportedImageMimeTypeFromFile,
-  getLanguageFromPath,
-  highlightCode,
   type ReadToolDetails,
   type Theme,
   type ToolDefinition,
@@ -29,6 +27,7 @@ import { scanTextLines } from "./text-stream.ts";
 import {
   createAnchorFormatter,
   displayCarriageReturns,
+  type HashlineRow,
   parseHashline,
   ROW_SEPARATOR,
 } from "./anchor-format.ts";
@@ -36,6 +35,7 @@ import { serializePath } from "./path.ts";
 import {
   escapeControls,
   renderCardBody,
+  renderCodeRows,
   renderPlainOutputLine,
   renderToolError,
   reportLines,
@@ -94,12 +94,10 @@ function formatReadHeader(
 const READ_HEADER = /^(.+?) · ((\d+) lines?(?: \(from line (\d+)\))?(?: · no trailing newline)?)$/s;
 
 /**
- * Render the expanded read body for the TUI: color the header, strip the
- * `LINE#HASH§` prefix from every anchor line to `   N: content` (rows read with
- * `anchors: false` have no prefix and are numbered from the header's offset), and
- * syntax-highlight the code block by the file's language (falls back to a
- * single `toolOutput` color when the language is unknown or the highlight
- * line count diverges). An unrecognized anchor row displays the entire body as literal text.
+ * Render the expanded read body for the TUI: color the header and render the rows
+ * through `renderCodeRows`, with the `LINE#HASH§` prefix stripped from every anchor
+ * line (rows read with `anchors: false` have no prefix and are numbered from the
+ * header's offset). An unrecognized anchor row displays the entire body as literal text.
  * Notices are rendered from report facts.
  */
 function renderReadBody(
@@ -131,32 +129,18 @@ function renderReadBody(
         content,
       })
     : parseHashline;
-  const lineNos: string[] = [];
-  const detabbed: string[] = [];
+  const rows: HashlineRow[] = [];
   for (let i = bodyStart; i < lines.length; i++) {
     const row = parseRow(lines[i], i);
     if (!row)
       return out
         .concat(lines.slice(bodyStart).map((line) => renderPlainOutputLine(line, theme)))
         .join("\n");
-    lineNos.push(row.lineNo);
-    detabbed.push(escapeControls(row.content.replace(/\t/g, "   ")));
+    rows.push(row);
   }
-
-  // Highlight the entire block for multi-line constructs; fall back if rows cannot be aligned.
-  const lang = getLanguageFromPath(path);
-  const highlighted = lang ? highlightCode(detabbed.join("\n"), lang) : undefined;
-  const rendered =
-    highlighted?.length === detabbed.length
-      ? highlighted
-      : detabbed.map((line) => theme.fg("toolOutput", line));
   // Line numbers ascend, so the last one is the widest.
-  const lineNoWidth = lineNos.at(-1)?.length ?? 0;
-  for (let i = 0; i < rendered.length; i++) {
-    out.push(theme.fg("dim", `   ${lineNos[i].padStart(lineNoWidth)}: `) + rendered[i]);
-  }
-
-  return out.join("\n");
+  const lineNoWidth = rows.at(-1)?.lineNo.length ?? 0;
+  return out.concat(renderCodeRows(path, rows, lineNoWidth, theme)).join("\n");
 }
 
 const BYTES_PER_KIB = 1024;
