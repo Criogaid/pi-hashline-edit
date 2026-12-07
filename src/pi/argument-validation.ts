@@ -7,7 +7,7 @@
 import { resolve } from "node:path";
 import { compile } from "@earendil-works/pi-schema";
 import { formats } from "@earendil-works/pi-schema/formats";
-import { IsArray, IsObject, type Static, type TObject, type TSchema } from "typebox";
+import { IsArray, IsBoolean, IsObject, type Static, type TObject, type TSchema } from "typebox";
 import { errorMessage } from "../core/errors.ts";
 import { buildRegex } from "../core/regex.ts";
 import { diagnoseArguments, nativeArgumentIssue, propertyPath } from "./argument-diagnostics.ts";
@@ -21,17 +21,6 @@ export type ReportArgumentIssue = (field: string, reason: string, fix?: string) 
 export type CheckArguments<Parsed> = (args: unknown, report: ReportArgumentIssue) => () => Parsed;
 
 export const noArgumentProduct = () => {};
-
-/** Validate the selector as supplied, before Pi can coerce it to a boolean. */
-export function checkRawAnchors(args: unknown, report: ReportArgumentIssue): void {
-  if (
-    typeof args === "object" &&
-    args !== null &&
-    "anchors" in args &&
-    typeof args.anchors !== "boolean"
-  )
-    report("anchors", "must be a boolean (true or false)");
-}
 
 /**
  * Report V8's diagnostics for a rule's flags and, in regex mode, for each pattern that
@@ -147,6 +136,35 @@ function firstArrayIssue(schema: TSchema, value: unknown, path = ""): ArgumentIs
   return undefined;
 }
 
+/**
+ * Report each required boolean supplied as another type. Pi's coercion turns `null`, `0`, `1`,
+ * `"true"`, and `"false"` into booleans, which would make a choice the caller never stated.
+ * Optional booleans keep Pi's rules. Follows declared fields and wrapped singletons as
+ * firstArrayIssue does.
+ */
+function reportSuppliedBooleans(
+  schema: TSchema,
+  value: unknown,
+  path: string,
+  report: ReportArgumentIssue,
+): void {
+  if (IsArray(schema)) {
+    if (!Array.isArray(value)) return reportSuppliedBooleans(schema.items, value, path, report);
+    for (const [index, item] of value.entries())
+      reportSuppliedBooleans(schema.items, item, `${path}[${index}]`, report);
+    return;
+  }
+  if (!IsObject(schema) || !(value instanceof Object) || Array.isArray(value)) return;
+  for (const [key, child] of Object.entries(schema.properties)) {
+    if (!Object.hasOwn(value, key)) continue;
+    const field = propertyPath(path, key);
+    const supplied: unknown = Reflect.get(value, key);
+    if (!IsBoolean(child) || !schema.required?.includes(key))
+      reportSuppliedBooleans(child, supplied, field, report);
+    else if (typeof supplied !== "boolean") report(field, "must be a boolean (true or false)");
+  }
+}
+
 function withArgumentError<Value>(
   operation: () => Value,
   budgets: OutputBudgetProvider,
@@ -176,7 +194,6 @@ export function createArgumentBoundary<T extends TObject, Parsed>(
   cwd: string,
   budgets: OutputBudgetProvider,
   check: CheckArguments<Parsed>,
-  checkRaw?: (args: unknown, report: ReportArgumentIssue) => void,
 ) {
   const validator = compile(parameters, COMPILE_OPTIONS);
 
@@ -187,13 +204,14 @@ export function createArgumentBoundary<T extends TObject, Parsed>(
     return copy;
   }
 
-  function verdict(checked: unknown, raw?: unknown) {
+  /** `supplied` is the snapshot before coercion; `checked` is what the schema validates. */
+  function verdict(checked: unknown, supplied: unknown) {
     const schemaFailed = !withArgumentError(() => validator.check(checked), budgets);
     const issues: ArgumentIssue[] = [];
     const report: ReportArgumentIssue = (field, reason, fix) => {
       issues.push(fix === undefined ? { field, reason } : { field, reason, fix });
     };
-    if (raw !== undefined) checkRaw?.(raw, report);
+    reportSuppliedBooleans(parameters, supplied, "", report);
     const build = check(checked, report);
     const locals = parsePathArguments(checked, report);
     if (!schemaFailed && issues.length === 0) return { build, locals };
@@ -221,7 +239,7 @@ export function createArgumentBoundary<T extends TObject, Parsed>(
     // The tool consumes its own checked snapshot of the canonical arguments the last hook left.
     afterHooks(args: unknown) {
       const checked = snapshot(args);
-      const { build, locals } = verdict(checked);
+      const { build, locals } = verdict(checked, checked);
       const paths: ResolvedArgumentPath[] = locals.map(({ spelling, local }) => ({
         absolutePath: resolve(cwd, local),
         spelling,

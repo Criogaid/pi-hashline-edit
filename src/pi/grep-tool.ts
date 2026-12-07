@@ -25,7 +25,6 @@ import { reportResult, runTool, type ReportDetails } from "./report.ts";
 import { SCRIPT_OUTPUT_SCHEMAS } from "./report-schema.ts";
 import type { HashlineEditConfig, ToolEnvironment } from "./config.ts";
 import {
-  checkRawAnchors,
   checkRegexArguments,
   createArgumentBoundary,
   noArgumentProduct,
@@ -104,13 +103,7 @@ function checkGrepArguments(args: unknown, report: ReportArgumentIssue) {
 export function makeGrepOverride({ cwd, config, budgets }: ToolEnvironment) {
   const { hashLen } = config;
   const grepSchema = createGrepSchema(config.grep);
-  const boundary = createArgumentBoundary(
-    grepSchema,
-    cwd,
-    budgets,
-    checkGrepArguments,
-    checkRawAnchors,
-  );
+  const boundary = createArgumentBoundary(grepSchema, cwd, budgets, checkGrepArguments);
   const defaultPaths = [{ absolutePath: resolve(cwd), spelling: "." }];
 
   return {

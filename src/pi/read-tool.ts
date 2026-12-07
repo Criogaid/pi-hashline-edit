@@ -49,11 +49,7 @@ import { reportResult, runTool, type ReportDetails } from "./report.ts";
 import { SCRIPT_OUTPUT_SCHEMAS } from "./report-schema.ts";
 import { formatByteSize } from "./budgets.ts";
 import type { ToolEnvironment } from "./config.ts";
-import {
-  checkRawAnchors,
-  createArgumentBoundary,
-  noArgumentProduct,
-} from "./argument-validation.ts";
+import { createArgumentBoundary, noArgumentProduct } from "./argument-validation.ts";
 
 const DEFAULT_OFFSET = 1;
 
@@ -199,13 +195,7 @@ export function makeReadOverride(
     { additionalProperties: false },
   );
 
-  const boundary = createArgumentBoundary(
-    parameters,
-    cwd,
-    budgets,
-    () => noArgumentProduct,
-    checkRawAnchors,
-  );
+  const boundary = createArgumentBoundary(parameters, cwd, budgets, () => noArgumentProduct);
   return {
     name: "read" as const,
     label: "read",
