@@ -53,7 +53,7 @@ test("streamed lines preserve BOM, standalone CR, and boundaries split across ch
     }
   }));
 
-test("streamed scans → return the revision of every original byte and byte-based chunk progress", async () =>
+test("streamed scans → return decoded text and the revision of every original byte", async () =>
   withFile(async (path) => {
     const chunkBytes = 64 * 1024;
     for (const source of [
@@ -64,18 +64,14 @@ test("streamed scans → return the revision of every original byte and byte-bas
     ]) {
       await writeFile(path, source);
       const chunks: string[] = [];
-      const progress: number[] = [];
       const stats = await scanTextFile(path, {
         signal,
-        onChunk(text, bytesRead) {
+        onChunk(text) {
           chunks.push(text);
-          progress.push(bytesRead);
         },
       });
       assert.equal(chunks.join(""), source.toString("utf8"));
       assert.equal(stats.revision, byteRevision(source));
-      assert.equal(progress.at(-1) ?? 0, source.length);
-      if (source.length > chunkBytes) assert.equal(progress[0], chunkBytes);
       const selected = await scanTextLines(
         path,
         (number) => number === 1,

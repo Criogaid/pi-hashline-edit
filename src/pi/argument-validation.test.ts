@@ -571,6 +571,7 @@ test("null optional fields → grep applies defaults without filename filters", 
     glob: null,
     limit: null,
     context: null,
+    ignoreCase: null,
   });
   assert.equal(result.isError, undefined);
   assert.equal(grepCounts(result).matches, config.grep.defaultLimit);
@@ -1105,34 +1106,79 @@ test("bounded additional-property diagnostics → preserve exact keys despite po
   );
 });
 
-test("read and grep content require a strict anchors boolean before and after hooks", async () => {
-  const cwd = process.cwd();
+test("required booleans receive other JSON types → reject before opening the file", async (t) => {
+  const cwd = await mkdtemp(join(tmpdir(), "hashline-booleans-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const path = join(cwd, "target.txt");
+  await writeFile(path, "text\n");
+  const grep = makeGrepOverride(cwd, DEFAULT_CONFIG);
   const scenarios = [
-    { tool: makeReadOverride(cwd, DEFAULT_CONFIG), args: { path: "unused.txt" } },
-    { tool: makeGrepOverride(cwd, DEFAULT_CONFIG), args: { pattern: ["text"], literal: true } },
+    {
+      guard: "literal",
+      field: "literal",
+      tool: grep,
+      args: (fields: Record<string, unknown>) => ({
+        path: [path],
+        pattern: ["text"],
+        anchors: true,
+        ...fields,
+      }),
+    },
+    {
+      guard: "literal",
+      field: "replacements[0].literal",
+      tool: makeReplaceTool(cwd, DEFAULT_CONFIG),
+      args: (fields: Record<string, unknown>) => ({
+        path,
+        replacements: [{ find: "text", replace: "updated", ...fields }],
+      }),
+    },
+    {
+      guard: "anchors",
+      field: "anchors",
+      tool: makeReadOverride(cwd, DEFAULT_CONFIG),
+      args: (fields: Record<string, unknown>) => ({ path, ...fields }),
+    },
+    {
+      guard: "anchors",
+      field: "anchors",
+      tool: grep,
+      args: (fields: Record<string, unknown>) => ({
+        path: [path],
+        pattern: ["text"],
+        literal: true,
+        ...fields,
+      }),
+    },
   ];
-  for (const { tool, args } of scenarios) {
-    for (const invalid of [undefined, null, "false", "true", 0, 1]) {
-      const input = invalid === undefined ? args : { ...args, anchors: invalid };
-      await assert.rejects(callTool(tool, input), (error: unknown) => {
+  const booleanReason = "must be a boolean (true or false)";
+  const open = t.mock.method(fs, "open");
+  syncBuiltinESMExports();
+  try {
+    for (const { tool, args, guard, field } of scenarios) {
+      const rejectsBoolean = (reason: string) => (error: unknown) => {
         const { issues } = argumentError(error);
         assert.deepEqual(
-          issues.map((issue) => issue.field),
-          ["anchors"],
+          issues.map(({ field, reason }) => ({ field, reason })),
+          [{ field, reason }],
         );
         return true;
-      });
-      await assert.rejects(
-        callTool(tool, { ...args, anchors: true }, { afterValidation: { anchors: invalid } }),
-        (error: unknown) => {
-          const { issues } = argumentError(error);
-          assert.deepEqual(
-            issues.map((issue) => issue.field),
-            ["anchors"],
-          );
-          return true;
-        },
-      );
+      };
+      for (const invalid of [null, "false", "true", 0, 1, undefined]) {
+        const supplied = { [guard]: invalid };
+        await assert.rejects(
+          callTool(tool, args(invalid === undefined ? {} : supplied)),
+          rejectsBoolean(invalid === undefined ? "is required" : booleanReason),
+        );
+        await assert.rejects(
+          callTool(tool, args({ [guard]: true }), { afterValidation: args(supplied) }),
+          rejectsBoolean(booleanReason),
+        );
+      }
     }
+    assert.equal(open.mock.callCount(), 0);
+  } finally {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
   }
 });

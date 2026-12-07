@@ -176,7 +176,7 @@ test("installed extension argument failures → precise independent issues and h
         anchors: true,
         path: "diagnostic.txt",
         pattern: "42",
-        literal: "true",
+        literal: true,
       },
       fields: [],
     },
@@ -184,7 +184,7 @@ test("installed extension argument failures → precise independent issues and h
       name: "replace",
       args: {
         path: "diagnostic.txt",
-        replacements: { find: 42, replace: 43, literal: "true", flags: null },
+        replacements: { find: 42, replace: 43, literal: true, flags: null },
       },
       fields: ["replacements[0].flags"],
     },
@@ -192,7 +192,7 @@ test("installed extension argument failures → precise independent issues and h
       name: "replace",
       args: {
         path: "diagnostic.txt",
-        replacements: [{ find: 42, replace: 42, literal: "true", flags: null }],
+        replacements: [{ find: 42, replace: 42, literal: true, flags: null }],
       },
       fields: [],
     },
@@ -200,7 +200,15 @@ test("installed extension argument failures → precise independent issues and h
       name: "replace",
       args: {
         path: "diagnostic.txt",
-        replacements: { find: 42, replace: 43, literal: "true" },
+        replacements: { find: 42, replace: 43, literal: "false" },
+      },
+      fields: ["replacements.literal"],
+    },
+    {
+      name: "replace",
+      args: {
+        path: "diagnostic.txt",
+        replacements: { find: 42, replace: 43, literal: true },
       },
       fields: [],
     },
