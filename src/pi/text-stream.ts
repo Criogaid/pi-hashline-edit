@@ -9,12 +9,12 @@ import { readFileRevision } from "./file-read.ts";
 
 /**
  * Scan whole-file bytes; lossy decoding reports validity without rejecting malformed UTF-8.
- * The revision covers exactly the bytes this scan read; onChunk also receives the bytes read so far.
+ * The revision covers exactly the bytes this scan read.
  */
 export async function scanTextFile(
   path: string,
   options: {
-    readonly onChunk?: (text: string, bytesRead: number) => void | Promise<void>;
+    readonly onChunk?: (text: string) => void | Promise<void>;
     readonly signal: AbortSignal;
     readonly decoding?: Utf8Decoding;
   },
@@ -24,7 +24,6 @@ export async function scanTextFile(
   // Strict decoding always decides validity; lossy text is decoded only for a chunk consumer.
   const lossy =
     decoding === "lossy" && onChunk ? { decode: createUtf8Decoder("lossy"), onChunk } : undefined;
-  let byteLength = 0;
   let lineFeeds = 0;
   let lastByte = -1;
   let hasNul = false;
@@ -43,7 +42,6 @@ export async function scanTextFile(
   const revision = await readFileRevision(path, signal, {
     extent: "eof",
     onChunk(bytes) {
-      byteLength += bytes.length;
       hasNul ||= bytes.includes(0);
       lastByte = bytes[bytes.length - 1];
       let offset = 0;
@@ -56,15 +54,15 @@ export async function scanTextFile(
       const text = decodeStrict(bytes);
       if (lossy) {
         const { decode, onChunk } = lossy;
-        return onChunk(decode(bytes, true), byteLength);
+        return onChunk(decode(bytes, true));
       }
-      if (text !== undefined) return onChunk?.(text, byteLength);
+      if (text !== undefined) return onChunk?.(text);
     },
     onEnd() {
       if (hasNul) return;
       let tail = decodeStrict();
       if (lossy) tail = lossy.decode();
-      if (tail) return onChunk?.(tail, byteLength);
+      if (tail) return onChunk?.(tail);
     },
   });
   // A changed observation or a NUL anywhere takes precedence over an encoding error.
