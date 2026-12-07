@@ -90,6 +90,7 @@ function streamedList(value: string | readonly string[] | null | undefined): rea
   return value == null ? [] : typeof value === "string" ? [value] : value;
 }
 
+/** Validate JavaScript syntax once; the search never rejects a pattern V8 accepts. */
 function checkGrepArguments(args: unknown, report: ReportArgumentIssue) {
   const { pattern, literal } = (args ?? {}) as Record<string, unknown>;
   const fields = Array.isArray(pattern)
@@ -116,7 +117,7 @@ export function makeGrepOverride({ cwd, config, budgets }: ToolEnvironment) {
     name: "grep" as const,
     label: "grep",
     description:
-      "Search file contents line by line. Set anchors to true for LINE#HASH edit anchors on valid UTF-8 or false for plain numbered rows. Invalid UTF-8 has plain previews. NUL-containing files are skipped. Directory searches respect ignore rules except for files and directories a positive glob matches, and skip .git and linked directories, even beneath a directory named in path. To search an ignored file or one of those directories, name it itself in path.",
+      "Search file contents line by line. Set anchors to true for LINE#HASH edit anchors on valid UTF-8 or false for plain numbered rows. Invalid UTF-8 has plain previews. NUL-containing files are skipped. Directory searches respect ignore rules except for files and directories a positive glob matches, and skip .git and linked directories, even beneath a directory named in path. To search an ignored file or one of those directories, name it itself in path. Use this tool instead of running rg or grep in a shell to search files.",
     promptSnippet: "Search file contents",
     promptGuidelines: [
       "When you need several independent searches, send them as separate grep calls in one response; they run in parallel.",
