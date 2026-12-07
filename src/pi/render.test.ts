@@ -32,7 +32,7 @@ import { generateMutationDetails } from "./mutation-result.ts";
 import { createActionFusionScheduler } from "./action-fusion.ts";
 import { DEFAULT_CONFIG } from "./tool-factories.testing.ts";
 import { toDisplayLines } from "./grep-render.ts";
-import { createAnchorFormatter, ROW_SEPARATOR } from "./anchor-format.ts";
+import { CONTEXT_SEPARATOR, createAnchorFormatter, ROW_SEPARATOR } from "./anchor-format.ts";
 import { CONTEXT_GAP, parseFileHeader } from "./grep-output.ts";
 import { makeReadOverride } from "./tool-factories.testing.ts";
 import { callTool } from "./tool-call.testing.ts";
@@ -614,21 +614,25 @@ test("grep file groups → align and fold rows, highlighting known languages", (
   ]);
 });
 
-test("grep rows containing separator characters → the card preserves the full content", () => {
+test("grep matching and context rows → card shows : and - and preserves separator characters in content", () => {
   initTheme("dark");
   const raw = [
     "valid.txt · 1 match",
     `12#GF${ROW_SEPARATOR}text §│|`,
+    `13#GF${CONTEXT_SEPARATOR}-context §│|`,
     "",
     "invalid.txt · 1 match",
     `12${ROW_SEPARATOR}text |│§`,
+    `13${CONTEXT_SEPARATOR}§context |│§`,
   ].join("\n");
   assert.deepEqual(toDisplayLines(raw, theme), [
     theme.fg("success", "valid.txt") + theme.fg("dim", " · 1 match"),
     theme.fg("dim", "   12: ") + theme.fg("toolOutput", "text §│|"),
+    theme.fg("dim", "   13- ") + theme.fg("toolOutput", "-context §│|"),
     theme.fg("toolOutput", ""),
     theme.fg("success", "invalid.txt") + theme.fg("dim", " · 1 match"),
     theme.fg("dim", "   12: ") + theme.fg("toolOutput", "text |│§"),
+    theme.fg("dim", "   13- ") + theme.fg("toolOutput", "§context |│§"),
   ]);
 });
 

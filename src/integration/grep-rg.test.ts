@@ -31,7 +31,7 @@ import { COMMON_RG_ARGS, runRgPaths } from "../pi/rg-process.ts";
 const { DEFAULT_OUTPUT_BUDGETS } = await import("../pi/tool-factories.testing.ts");
 const MAX_RG_RECORD_BYTES = 16 * 1024 * 1024;
 import { computeLineHash } from "../core/hash.ts";
-import { ROW_SEPARATOR } from "../pi/anchor-format.ts";
+import { CONTEXT_SEPARATOR, ROW_SEPARATOR } from "../pi/anchor-format.ts";
 import { callTool } from "../pi/tool-call.testing.ts";
 const { DEFAULT_CONFIG, makeGrepOverride } = await import("../pi/tool-factories.testing.ts");
 import { canonicalPath } from "../pi/path.ts";
@@ -845,9 +845,9 @@ test("line-based grep uses context for display but never matches across CRLF", a
       undefined,
     );
     assert.match(context.content[0].text, /fixture\.txt · 1 match/);
-    assert.match(context.content[0].text, /1#[0-9A-Z]+§alpha/);
-    assert.match(context.content[0].text, /2#[0-9A-Z]+§beta/);
-    assert.doesNotMatch(context.content[0].text, /3#[0-9A-Z]+§gamma/);
+    assert.match(context.content[0].text, new RegExp(`^1#[0-9A-Z]+${ROW_SEPARATOR}alpha$`, "m"));
+    assert.match(context.content[0].text, new RegExp(`^2#[0-9A-Z]+${CONTEXT_SEPARATOR}beta$`, "m"));
+    assert.doesNotMatch(context.content[0].text, /^3#/m);
     for (const [pattern, literal] of [
       ["alpha\\nbeta", false],
       ["alpha\nbeta", true],
@@ -899,7 +899,10 @@ test("content results count matching lines inside the limit", async () => {
       undefined,
     );
     assert.match(contextual.content[0].text, /a\.txt · 1 match/);
-    assert.match(contextual.content[0].text, /2#[0-9A-Z]+§needle/);
+    assert.match(
+      contextual.content[0].text,
+      new RegExp(`^2#[0-9A-Z]+${CONTEXT_SEPARATOR}needle$`, "m"),
+    );
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -978,7 +981,13 @@ test("tools share physical lines and anchors across text representations", async
         pattern: "old",
         context: 2,
       });
-      assert.deepEqual(rows(grep), rows(read));
+      const readRows = rows(read);
+      assert.deepEqual(
+        rows(grep),
+        readRows.map((row, index) =>
+          index === 1 ? row : row.replace(ROW_SEPARATOR, CONTEXT_SEPARATOR),
+        ),
+      );
       if (before.includes("a\rb")) assert.match(rows(read)[0], /§a␍b$/);
       const anchor = rows(grep)[1].split(ROW_SEPARATOR)[0];
       const edit = await call(makeEditOverride(directory, DEFAULT_CONFIG), {
@@ -1028,7 +1037,7 @@ test("long-line previews preserve full-line anchors across literal and JavaScrip
       assert.equal(Buffer.from(row).toString("utf8"), row);
       assert.ok(
         output.includes(
-          `3#${computeLineHash(3, context, 4)}${ROW_SEPARATOR}[partial, columns 1-${DEFAULT_OUTPUT_BUDGETS.grepPreviewUnits - 1}]`,
+          `3#${computeLineHash(3, context, 4)}${CONTEXT_SEPARATOR}[partial, columns 1-${DEFAULT_OUTPUT_BUDGETS.grepPreviewUnits - 1}]`,
         ),
       );
       assert.equal(
@@ -1077,7 +1086,9 @@ test("all text tools share logical CRLF matching, anchors, and mutation separato
     );
     assert.match(contextual.content[0].text, /mixed\.txt · 1 match/);
     assert.ok(contextual.content[0].text.includes(rows[1]));
-    assert.ok(contextual.content[0].text.includes(rows[2]));
+    assert.ok(
+      contextual.content[0].text.includes(rows[2].replace(ROW_SEPARATOR, CONTEXT_SEPARATOR)),
+    );
     const carriage = await invoke(
       grep,
       "grep",
@@ -1319,7 +1330,11 @@ test("invalid UTF-8 matches use plain previews while valid files retain edit anc
         undefined,
         undefined,
       );
-      assert.match(result.content[0].text, /1§before\n2§needle �\n3§after/);
+      assert.deepEqual(result.content[0].text.split("\n").slice(1), [
+        `1${CONTEXT_SEPARATOR}before`,
+        `2${ROW_SEPARATOR}needle �`,
+        `3${CONTEXT_SEPARATOR}after`,
+      ]);
       assert.deepEqual(reportOf(result, "grep")?.invalidUtf8, ["invalid.txt"]);
       assert.doesNotMatch(result.content[0].text, /\d+#/);
       assert.equal(reportOf(result, "grep")?.diagnostics, undefined);
@@ -1334,8 +1349,11 @@ test("invalid UTF-8 matches use plain previews while valid files retain edit anc
       undefined,
       undefined,
     );
-    assert.match(mixed.content[0].text, /valid\.txt · 1 match\n1#[A-Z0-9]+§needle/);
-    assert.match(mixed.content[0].text, /invalid\.txt · 1 match\n2§needle �/);
+    assert.match(
+      mixed.content[0].text,
+      new RegExp(`valid\\.txt · 1 match\n1#[A-Z0-9]+${ROW_SEPARATOR}needle`),
+    );
+    assert.ok(mixed.content[0].text.includes(`invalid.txt · 1 match\n2${ROW_SEPARATOR}needle �`));
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

@@ -3,11 +3,13 @@ import { test } from "node:test";
 import { computeLineHash } from "../core/hash.ts";
 import {
   anchorPattern,
+  CONTEXT_SEPARATOR,
   createAnchorFormatter,
   parseAnchorToken,
   parseHashline,
   parseDisplayRow,
   plainRow,
+  ROW_SEPARATOR,
 } from "./anchor-format.ts";
 
 function token(line: number, content: string, hashLen: number): string {
@@ -56,6 +58,7 @@ test("display rows accept supported hash lengths and preserve nested anchor-like
     assert.deepEqual(parseHashline(formatter.row(12, "12#abc§│|content")), {
       lineNo: "12",
       content: "12#abc§│|content",
+      context: false,
     });
   }
   for (const row of ["0#ABCD§text", "01#ABCD§text", "12#A§text", "12#AAAAAAAAA§text"]) {
@@ -64,32 +67,37 @@ test("display rows accept supported hash lengths and preserve nested anchor-like
 });
 
 test("plain rows expose carriage returns without creating editable anchors", () => {
-  assert.equal(plainRow(12, "a\rb│12#ABCD│nested"), "12§a␍b│12#ABCD│nested");
-  assert.equal(plainRow(1, ""), "1§");
-  assert.equal(parseHashline(plainRow(12, "content")), null);
+  assert.equal(plainRow(12, "a\rb│12#ABCD│nested", ROW_SEPARATOR), "12§a␍b│12#ABCD│nested");
+  assert.equal(plainRow(1, "", ROW_SEPARATOR), "1§");
+  assert.equal(parseHashline(plainRow(12, "content", ROW_SEPARATOR)), null);
   assert.equal(parseAnchorToken("12"), undefined);
 });
 
-test("display row parsing accepts plain and anchored rows without changing their content", () => {
-  for (const hashLen of [2, 4, 6, 8]) {
-    const anchored = createAnchorFormatter(hashLen).row(12, "  nested 7#ABCD§│|content");
-    assert.deepEqual(parseDisplayRow(anchored), {
-      lineNo: "12",
-      content: "  nested 7#ABCD§│|content",
-    });
-    assert.deepEqual(parseDisplayRow(anchored), parseHashline(anchored));
+test("plain and anchored grep rows → classify by separator and preserve leading separator characters", () => {
+  for (const [separator, content, context] of [
+    [ROW_SEPARATOR, "§nested 7#ABCD§│|content", false],
+    [CONTEXT_SEPARATOR, "¦x", true],
+    [CONTEXT_SEPARATOR, "-x", true],
+  ] as const) {
+    const expected = { lineNo: "5", content, context };
+    assert.deepEqual(parseDisplayRow(`5${separator}${content}`), expected);
+    for (const hashLen of [2, 4, 6, 8]) {
+      const row = `5#${"A".repeat(hashLen)}${separator}${content}`;
+      assert.deepEqual(parseDisplayRow(row), expected);
+      assert.deepEqual(parseHashline(row), context ? null : expected);
+    }
   }
-  assert.deepEqual(parseDisplayRow("123§  �│7#ABCD│nested"), {
-    lineNo: "123",
-    content: "  �│7#ABCD│nested",
+  assert.deepEqual(parseDisplayRow(`1${ROW_SEPARATOR}`), {
+    lineNo: "1",
+    content: "",
+    context: false,
   });
-  assert.deepEqual(parseDisplayRow(plainRow(9, "a\rb")), { lineNo: "9", content: "a␍b" });
-  assert.deepEqual(parseDisplayRow("1§"), { lineNo: "1", content: "" });
 });
 
 test("display row parsing rejects malformed rows, headers, and notices", () => {
   for (const row of [
     "",
+    "--",
     "file.txt · 2 matches",
     "[Invalid UTF-8: plain preview]",
     "No matches found",
@@ -98,6 +106,8 @@ test("display row parsing rejects malformed rows, headers, and notices", () => {
     "-1§text",
     " 1§text",
     "1:text",
+    "12-text",
+    "12#GF-text",
     "12│text",
     "12#GF│text",
     "0#ABCD§text",
@@ -116,10 +126,10 @@ test("Unicode line separators in display rows → preserves the complete content
     for (const [name, row, parse] of [
       ["anchored", formatter.row(12, content), parseHashline],
       ["anchored display", formatter.row(12, content), parseDisplayRow],
-      ["plain display", plainRow(12, content), parseDisplayRow],
+      ["plain display", plainRow(12, content, ROW_SEPARATOR), parseDisplayRow],
     ] as const) {
       await t.test(`${name} ${JSON.stringify(separator)}`, () => {
-        assert.deepEqual(parse(row), { lineNo: "12", content });
+        assert.deepEqual(parse(row), { lineNo: "12", content, context: false });
       });
     }
   }

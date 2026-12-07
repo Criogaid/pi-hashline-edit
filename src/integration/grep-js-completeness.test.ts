@@ -11,6 +11,7 @@ import { reportOf } from "../pi/report.ts";
 const { grepCounts } = await import("../pi/grep-output.testing.ts");
 import { COMMON_RG_ARGS, runRgLines, runRgPaths, type CandidateLines } from "../pi/rg-process.ts";
 import { searchText } from "../core/search.ts";
+import { CONTEXT_SEPARATOR, ROW_SEPARATOR } from "../pi/anchor-format.ts";
 import { callTool } from "../pi/tool-call.testing.ts";
 
 const query = { pattern: "^..$", literal: false, anchors: true, ignoreCase: false };
@@ -63,10 +64,10 @@ test("JS grep: physical rows, context, and limits are preserved", async (t) => {
   assert.equal(reportOf(result, "grep")?.matchLimit, 1);
   const body = result.content[0];
   assert.ok(body.type === "text");
-  assert.match(body.text, /1#[0-9A-Z]+§head/);
-  assert.match(body.text, /2#[0-9A-Z]+§😀/);
-  assert.match(body.text, /3#[0-9A-Z]+§ab/);
-  assert.doesNotMatch(body.text, /§tail/);
+  assert.match(body.text, new RegExp(`^1#[0-9A-Z]+${CONTEXT_SEPARATOR}head$`, "m"));
+  assert.match(body.text, new RegExp(`^2#[0-9A-Z]+${ROW_SEPARATOR}😀$`, "m"));
+  assert.match(body.text, new RegExp(`^3#[0-9A-Z]+${CONTEXT_SEPARATOR}ab$`, "m"));
+  assert.doesNotMatch(body.text, /^4#/m);
 });
 
 test("JS grep: malformed UTF-8 matches the preview text without editable anchors", async (t) => {

@@ -20,14 +20,19 @@ import { theme } from "../../node_modules/@earendil-works/pi-coding-agent/dist/m
 import { computeLineHash } from "../core/hash.ts";
 import { makeMockGrep } from "./grep-rg.testing.ts";
 import { Worker } from "node:worker_threads";
-const { makeEditOverride } = await import("./tool-factories.testing.ts");
+const { makeEditOverride, makeReadOverride } = await import("./tool-factories.testing.ts");
 import { callTool } from "./tool-call.testing.ts";
 const { DEFAULT_CONFIG } = await import("./tool-factories.testing.ts");
 import { formatByteSize, outputBudgetsFor } from "./budgets.ts";
 import { reportOf } from "./report.ts";
 const { grepCounts } = await import("./grep-output.testing.ts");
 const { CONTEXT_GAP, parseFileHeader } = await import("./grep-output.ts");
-import { parseHashline, ROW_SEPARATOR } from "./anchor-format.ts";
+import {
+  CONTEXT_SEPARATOR,
+  parseDisplayRow,
+  parseHashline,
+  ROW_SEPARATOR,
+} from "./anchor-format.ts";
 import { expectToolFailure } from "./report-failure.testing.ts";
 import { RegExpParser } from "@eslint-community/regexpp";
 import { COMMON_RG_ARGS, LINE_LISTING_ARGS, type CandidateLines } from "./rg-process.ts";
@@ -119,6 +124,15 @@ test("streamed grep strings and null fields → render the pattern and default p
   }
 });
 
+test("grep context parameter → describes the separators for context, matches, and gaps", () => {
+  const { backend } = fakeBackend();
+  const tool = makeMockGrep(process.cwd(), DEFAULT_CONFIG, backend);
+  const description: unknown = Reflect.get(tool.parameters.properties.context, "description");
+  assert.ok(typeof description === "string");
+  assert.ok(description.includes(`with ${CONTEXT_SEPARATOR} instead of ${ROW_SEPARATOR}`));
+  assert.ok(description.includes(`a ${CONTEXT_GAP} row`));
+});
+
 test("configured defaults → descriptions, limits, and context use registered values", async () =>
   withDir(async (dir) => {
     const file = join(dir, "configured.txt");
@@ -146,8 +160,11 @@ test("configured defaults → descriptions, limits, and context use registered v
       assert.ok(typeof description === "string");
       assert.match(description, new RegExp(`default ${expected}\\)`));
     }
-    const expectedRow = (line: number) =>
-      `${line}#${computeLineHash(line, lines[line - 1], config.hashLen)}${ROW_SEPARATOR}${lines[line - 1]}`;
+    const expectedRow = (
+      line: number,
+      separator: typeof ROW_SEPARATOR | typeof CONTEXT_SEPARATOR,
+    ) =>
+      `${line}#${computeLineHash(line, lines[line - 1], config.hashLen)}${separator}${lines[line - 1]}`;
     const rows = (result: unknown) =>
       text(result)
         .split("\n")
@@ -159,7 +176,12 @@ test("configured defaults → descriptions, limits, and context use registered v
       literal: true,
       anchors: true,
     });
-    assert.deepEqual(rows(defaults), [1, 2, 3, 4].map(expectedRow));
+    assert.deepEqual(rows(defaults), [
+      expectedRow(1, CONTEXT_SEPARATOR),
+      expectedRow(2, ROW_SEPARATOR),
+      expectedRow(3, CONTEXT_SEPARATOR),
+      expectedRow(4, CONTEXT_SEPARATOR),
+    ]);
     assert.match(text(defaults), /configured\.txt · 1 match\n/);
     assert.equal(reportOf(defaults, "grep")?.matchLimit, config.grep.defaultLimit);
 
@@ -171,7 +193,10 @@ test("configured defaults → descriptions, limits, and context use registered v
       limit: 2,
       context: 0,
     });
-    assert.deepEqual(rows(explicit), [2, 6].map(expectedRow));
+    assert.deepEqual(
+      rows(explicit),
+      [2, 6].map((line) => expectedRow(line, ROW_SEPARATOR)),
+    );
     assert.match(text(explicit), /configured\.txt · 2 matches\n/);
   }));
 
@@ -632,6 +657,43 @@ test("grep output byte limit → recovery follows effective context before match
     }
   }));
 
+test("grep byte limit with context → rerunning with context 0 fits only matching rows", async () =>
+  withDir(async (dir) => {
+    const path = join(dir, "budget.txt");
+    const before = "pre";
+    await writeFile(path, `${before}\nneedle\nafter\nneedle\nafter\n`);
+    const { backend } = fakeBackend({ paths: [path] });
+    const hits = [`2${ROW_SEPARATOR}needle`, `4${ROW_SEPARATOR}needle`];
+    const contextRow = `1${CONTEXT_SEPARATOR}${before}`;
+    const header = "budget.txt · 2 matches";
+    const grepBytes = Buffer.byteLength([header, ...hits].join("\n"));
+    const tool = makeMockGrep(dir, DEFAULT_CONFIG, backend, () => ({
+      ...DEFAULT_OUTPUT_BUDGETS,
+      grepBytes,
+    }));
+    const args = { path, pattern: "needle", literal: true, anchors: false };
+    const contextual = await callTool(tool, { ...args, context: 1 });
+    assert.deepEqual(text(contextual).split("\n"), [header, contextRow, hits[0]]);
+    assert.equal(
+      reportOf(contextual, "grep")?.next,
+      "Set context to 0 to see more of the omitted matches.",
+    );
+    const hitsOnly = await callTool(tool, { ...args, context: 0 });
+    assert.deepEqual(text(hitsOnly).split("\n"), [header, ...hits]);
+    assert.equal(reportOf(hitsOnly, "grep")?.outputLimit, undefined);
+
+    const tighterTool = makeMockGrep(dir, DEFAULT_CONFIG, backend, () => ({
+      ...DEFAULT_OUTPUT_BUDGETS,
+      grepBytes: grepBytes - 1,
+    }));
+    const tighter = await callTool(tighterTool, { ...args, context: 1 });
+    assert.deepEqual(text(tighter).split("\n"), [header, contextRow, hits[0]]);
+    assert.equal(
+      reportOf(tighter, "grep")?.next,
+      "Narrow path, glob, or pattern to see the omitted output.",
+    );
+  }));
+
 test("grep byte limit with every line matched → removing context is not suggested", async () =>
   withDir(async (dir) => {
     const path = join(dir, "all.txt");
@@ -646,28 +708,36 @@ test("grep byte limit with every line matched → removing context is not sugges
     assert.equal(reportOf(withContext, "grep")?.next, reportOf(withoutContext, "grep")?.next);
   }));
 
-test("grep anchor selection → content rows retain context and metadata", async () =>
+test("grep with context and multiple patterns → uses the match separator for every hit", async () =>
   withDir(async (dir) => {
     const path = join(dir, "context.txt");
-    await writeFile(path, "before\nneedle\nafter\n");
+    await writeFile(path, "before\nneedle\nother\nafter\n");
     const { backend } = fakeBackend({ paths: [path] });
     const tool = makeMockGrep(dir, DEFAULT_CONFIG, backend);
     for (const anchors of [false, true]) {
       const result = await callTool(tool, {
         path,
-        pattern: ["needle"],
+        pattern: ["needle", "other"],
         literal: true,
         anchors,
         context: 1,
       });
-      const rows = text(result).split("\n");
-      assert.match(rows[0], /context\.txt · 1 match/);
-      for (const [index, content] of ["before", "needle", "after"].entries()) {
-        const prefix = anchors
-          ? `${index + 1}#${computeLineHash(index + 1, content, DEFAULT_CONFIG.hashLen)}`
-          : `${index + 1}`;
-        assert.equal(rows[index + 1], `${prefix}§${content}`);
-      }
+      const expected = [
+        ["before", CONTEXT_SEPARATOR],
+        ["needle", ROW_SEPARATOR],
+        ["other", ROW_SEPARATOR],
+        ["after", CONTEXT_SEPARATOR],
+      ];
+      assert.deepEqual(
+        text(result).split("\n").slice(1),
+        expected.map(([content, separator], index) => {
+          const line = index + 1;
+          const prefix = anchors
+            ? `${line}#${computeLineHash(line, content, DEFAULT_CONFIG.hashLen)}`
+            : line;
+          return `${prefix}${separator}${content}`;
+        }),
+      );
     }
   }));
 
@@ -690,7 +760,7 @@ test("context rows around matches that are far apart → a gap row separates the
       )
         .split("\n")
         .slice(1)
-        .map((row) => (row === CONTEXT_GAP ? row : parseHashline(row)?.lineNo));
+        .map((row) => (row === CONTEXT_GAP ? row : parseDisplayRow(row)?.lineNo));
     // Lines 2 and 4 share the context row between them, so they form one group.
     assert.deepEqual(await shown(1), ["1", "2", "3", "4", "5", CONTEXT_GAP, "9", "10", "11"]);
     // Without context every row is a match, and no row marks the distance between them.
@@ -942,7 +1012,7 @@ test("excluded changed file → contributes no preview limit or recovery to comp
       text(result).split("\n").slice(1),
       stableLines.map(
         (line, index) =>
-          `${index + 1}#${computeLineHash(index + 1, line, DEFAULT_CONFIG.hashLen)}${ROW_SEPARATOR}${line}`,
+          `${index + 1}#${computeLineHash(index + 1, line, DEFAULT_CONFIG.hashLen)}${index === 1 ? ROW_SEPARATOR : CONTEXT_SEPARATOR}${line}`,
       ),
     );
     assert.equal(report?.linePreviewLimit, undefined);
@@ -969,7 +1039,7 @@ test("candidate selection → reports matches without internal strategy facts", 
     }
   }));
 
-test("grep in a subdirectory returns a path that edits the matching file", async () => {
+test("grep context anchor in a subdirectory → equals the read anchor and edits the file at the returned path", async () => {
   await withDir(async (dir) => {
     await mkdir(join(dir, "src"));
     const original = "export const status = 1;\nexport const context = 1;\n";
@@ -987,7 +1057,13 @@ test("grep in a subdirectory returns a path that edits the matching file", async
     });
     const output = text(result);
     const displayPath = output.split(" · ")[0];
-    const contextAnchor = /^(2#[0-9A-Z]+)§/m.exec(output)?.[1];
+    const contextAnchor = new RegExp(`^(2#[0-9A-Z]+)${CONTEXT_SEPARATOR}`, "m").exec(output)?.[1];
+    const observed = await callTool(makeReadOverride(dir, DEFAULT_CONFIG), {
+      path: displayPath,
+      anchors: true,
+    });
+    const readAnchor = new RegExp(`^(2#[0-9A-Z]+)${ROW_SEPARATOR}`, "m").exec(text(observed))?.[1];
+    assert.equal(contextAnchor, readAnchor);
     assert.ok(contextAnchor);
     const edit: any = makeEditOverride(dir, DEFAULT_CONFIG);
     await call(edit, {
@@ -1033,9 +1109,9 @@ test("context preserves logical CRLF anchors around a matched line", async () =>
       text(result),
       [
         "a.ts · 1 match",
-        `3#${computeLineHash(3, "before survivor §│|", 4)}${ROW_SEPARATOR}before survivor §│|`,
+        `3#${computeLineHash(3, "before survivor §│|", 4)}${CONTEXT_SEPARATOR}before survivor §│|`,
         `4#${computeLineHash(4, "alpha beta §│|", 4)}${ROW_SEPARATOR}alpha beta §│|`,
-        `5#${computeLineHash(5, "after survivor", 4)}${ROW_SEPARATOR}after survivor`,
+        `5#${computeLineHash(5, "after survivor", 4)}${CONTEXT_SEPARATOR}after survivor`,
       ].join("\n"),
     );
   });
@@ -1459,7 +1535,10 @@ test("grep previews invalid UTF-8 without anchors and skips NUL hits", async () 
       path: invalid,
       context: 1,
     });
-    assert.match(text(result), /1§a\n2§�\(/);
+    assert.deepEqual(text(result).split("\n").slice(1), [
+      `1${ROW_SEPARATOR}a`,
+      `2${CONTEXT_SEPARATOR}�(`,
+    ]);
     assert.deepEqual(reportOf(result, "grep")?.invalidUtf8, ["invalid.txt"]);
     assert.doesNotMatch(text(result), /\d+#/);
     assert.equal(reportOf(result, "grep")?.diagnostics, undefined);
@@ -1825,9 +1904,9 @@ test("sparse, dense and all-line requests → keep empty rows, standalone CR, an
         .map(parseHashline)
         .filter((row) => row !== null);
       assert.deepEqual(rows, [
-        { lineNo: "3", content: "" },
-        { lineNo: "5", content: "needle␍" },
-        { lineNo: "8", content: "tail␍" },
+        { lineNo: "3", content: "", context: false },
+        { lineNo: "5", content: "needle␍", context: false },
+        { lineNo: "8", content: "tail␍", context: false },
       ]);
     }
   }));

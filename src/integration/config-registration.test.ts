@@ -7,7 +7,7 @@ import type { ExtensionAPI, ToolDefinition } from "@earendil-works/pi-coding-age
 import { Type } from "typebox";
 import registerHashline from "../index.ts";
 import { computeLineHash } from "../core/hash.ts";
-import { ROW_SEPARATOR } from "../pi/anchor-format.ts";
+import { CONTEXT_SEPARATOR, ROW_SEPARATOR } from "../pi/anchor-format.ts";
 import { callTool } from "../pi/tool-call.testing.ts";
 import { type HashlineEditConfig } from "../pi/config.ts";
 import { DEFAULT_CONFIG } from "../pi/tool-factories.testing.ts";
@@ -280,10 +280,11 @@ test("registered tools retain their configuration when another tool set is regis
           assert.equal(result.content[0].type, "text");
           assert.deepEqual(
             result.content[0].text.split("\n").filter((line: string) => /^\d+#/.test(line)),
-            expectedGrepLines.map(
-              (line) =>
-                `${line}#${computeLineHash(line, lines[line - 1], hashLen)}${ROW_SEPARATOR}${lines[line - 1]}`,
-            ),
+            expectedGrepLines.map((line) => {
+              const content = lines[line - 1];
+              const separator = content.startsWith("needle") ? ROW_SEPARATOR : CONTEXT_SEPARATOR;
+              return `${line}#${computeLineHash(line, content, hashLen)}${separator}${content}`;
+            }),
           );
           assert.equal(reportOf(result, "grep")?.matchLimit, grep.defaultLimit);
         },
