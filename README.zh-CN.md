@@ -74,7 +74,7 @@ pi install npm:@criogaid/pi-hashline-edit
 | 工具 | 作用 |
 | --- | --- |
 | `read` | 读取 UTF-8 文本，按模型的输出预算分页。`anchors: false` 不带锚点，token 约少三分之一。图片和含 NUL 字节的文件交给 Pi 内置的 read。 |
-| `grep` | 用 JavaScript 正则或字面文本逐行搜索，遵守忽略规则并跳过 `.git`。`anchors: true` 添加编辑锚点。 |
+| `grep` | 用 JavaScript 正则或字面文本逐行搜索，遵守忽略规则并跳过 `.git`。`anchors: true` 添加编辑锚点。使用 `context` 时，匹配行的行号或锚点后仍是 `§`，上下文行改用 `¦`。 |
 | `edit` | 按锚点替换、插入或删除整行。所有操作基于同一份快照，要么全部生效，要么全部不生效。 |
 | `replace` | 在单个文件内执行字面或正则替换。每条规则都必须有匹配，匹配重叠时整批拒绝。 |
 | `write` | 新建（`mode: "create"`）或覆盖（`mode: "overwrite"`）文件，内容原样写入。 |

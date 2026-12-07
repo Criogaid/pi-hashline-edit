@@ -74,7 +74,7 @@ pi install npm:@criogaid/pi-hashline-edit
 | Tool | What it does |
 | --- | --- |
 | `read` | Reads UTF-8 text in pages sized to the model. `anchors: false` drops anchors and saves about a third of the tokens. Images and files with NUL bytes go to Pi's built-in read. |
-| `grep` | Searches lines with JavaScript regex or literal text, respecting ignore rules and skipping `.git`. `anchors: true` adds edit anchors. |
+| `grep` | Searches lines with JavaScript regex or literal text, respecting ignore rules and skipping `.git`. `anchors: true` adds edit anchors. With `context`, matching rows keep `§` after the line number or anchor, and context rows use `¦`. |
 | `edit` | Replaces, inserts, or deletes whole lines by anchor. All steps apply to one snapshot, or none do. |
 | `replace` | Literal or regex substitutions in one file. Every rule must match; overlapping matches reject the batch. |
 | `write` | Creates (`mode: "create"`) or overwrites (`mode: "overwrite"`) a file with the exact content given. |

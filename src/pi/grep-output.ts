@@ -5,7 +5,14 @@
  * @module pi-hashline-edit/pi
  */
 import { DiagnosticBuffer } from "./diagnostic-buffer.ts";
-import { displayCarriageReturns, plainRow, type AnchorFormatter } from "./anchor-format.ts";
+import {
+  CONTEXT_SEPARATOR,
+  displayCarriageReturns,
+  plainRow,
+  ROW_SEPARATOR,
+  type AnchorFormatter,
+  type RowSeparator,
+} from "./anchor-format.ts";
 import type { GrepFileMatch, searchFiles } from "./grep-search.ts";
 import type { SearchWarning } from "./error-text.ts";
 import { MAX_UNNARROWED_SCAN_BYTES } from "./grep-candidates.ts";
@@ -187,7 +194,8 @@ function contentBlock(
   const formatRow =
     snapshot.validUtf8 && anchors
       ? anchors.row
-      : (line: number, _text: string, display: string) => plainRow(line, display);
+      : (line: number, _text: string, display: string, separator: RowSeparator) =>
+          plainRow(line, display, separator);
   const firstRowBytes = budget.grepBytes - rowBytes(header, "\n");
   const previewMinimums: PreviewMinimum[] = [];
   const hitIndices: number[] = [];
@@ -199,7 +207,8 @@ function contentBlock(
       const column = columns.get(number);
       const gap = context > 0 && previousLine !== 0 && number > previousLine + 1;
       previousLine = number;
-      const row = (display: string) => formatRow(number, text, display);
+      const separator = columns.has(number) ? ROW_SEPARATOR : CONTEXT_SEPARATOR;
+      const row = (display: string) => formatRow(number, text, display, separator);
       const regular = previewLine(text, column, budget.grepPreviewUnits);
       const firstContent = content.lines.length === 1;
       const firstSolo = column !== undefined && solo?.lines.length === 1;

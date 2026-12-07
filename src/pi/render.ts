@@ -313,8 +313,9 @@ export function renderPlainOutputLine(line: string, theme: Theme): string {
 
 /**
  * Render one file's numbered rows for a read or grep card: dim line numbers padded to
- * `lineNoWidth`, tabs as three spaces as in Pi's cards, and the indentation that every
- * non-blank row shares folded behind a dim `›`. Each run of consecutive line numbers is
+ * `lineNoWidth` and followed by `-` on a grep context row or `:` on any other row, tabs
+ * as three spaces as in Pi's cards, and the indentation that every non-blank row shares
+ * folded behind a dim `›`. Each run of consecutive line numbers is
  * syntax-highlighted by the file's language as one block, so a multi-line construct
  * colors correctly inside a run and never across a gap. A run falls back to the
  * `toolOutput` color when the language is unknown or the highlighter returns a different
@@ -349,7 +350,10 @@ export function renderCodeRows(
         : run.map((text) => theme.fg("toolOutput", text));
     for (let i = start; i < end; i++)
       out.push(
-        theme.fg("dim", `   ${rows[i].lineNo.padStart(lineNoWidth)}: `) +
+        theme.fg(
+          "dim",
+          `   ${rows[i].lineNo.padStart(lineNoWidth)}${rows[i].context ? "-" : ":"} `,
+        ) +
           marker +
           rendered[i - start],
       );

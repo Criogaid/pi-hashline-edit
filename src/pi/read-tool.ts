@@ -127,6 +127,7 @@ function renderReadBody(
     ? (content: string, index: number) => ({
         lineNo: String(firstLine + index - bodyStart),
         content,
+        context: false,
       })
     : parseHashline;
   const rows: HashlineRow[] = [];

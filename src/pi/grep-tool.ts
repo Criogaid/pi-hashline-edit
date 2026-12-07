@@ -12,8 +12,8 @@ import { Type } from "typebox";
 import { Text } from "@earendil-works/pi-tui";
 import { renderOutputPreview, renderToolError, reportLines, splitReport } from "./render.ts";
 import { shortenHomePath } from "./path.ts";
-import { createAnchorFormatter } from "./anchor-format.ts";
-import { grepOutput } from "./grep-output.ts";
+import { CONTEXT_SEPARATOR, createAnchorFormatter, ROW_SEPARATOR } from "./anchor-format.ts";
+import { CONTEXT_GAP, grepOutput } from "./grep-output.ts";
 import { filterExplicitFilesByGlob, resolveSearchPaths } from "./grep-scope.ts";
 import { searchFiles } from "./grep-search.ts";
 import { toDisplayLines } from "./grep-render.ts";
@@ -69,7 +69,7 @@ function createGrepSchema({ defaultLimit, defaultContext }: HashlineEditConfig["
       context: Type.Optional(
         Type.Number({
           ...GREP_CONTEXT_RANGE,
-          description: `Lines shown before and after each match (${GREP_CONTEXT_RANGE.minimum}-${GREP_CONTEXT_RANGE.maximum}, default ${defaultContext}); display only, not matched; a -- row separates groups of rows that are not adjacent lines. Use 3-5 when searching code to edit.`,
+          description: `Lines shown before and after each match (${GREP_CONTEXT_RANGE.minimum}-${GREP_CONTEXT_RANGE.maximum}, default ${defaultContext}); display only, not matched. A context row ends its line number or LINE#HASH anchor with ${CONTEXT_SEPARATOR} instead of ${ROW_SEPARATOR}, and a ${CONTEXT_GAP} row separates groups of rows that are not adjacent lines. Use 3-5 when searching code to edit.`,
         }),
       ),
       limit: Type.Optional(
