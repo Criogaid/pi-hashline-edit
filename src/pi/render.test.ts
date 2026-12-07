@@ -15,7 +15,12 @@ import {
   visibleWidth,
   Text,
 } from "@earendil-works/pi-tui";
-import { initTheme, renderDiff, type ToolDefinition } from "@earendil-works/pi-coding-agent";
+import {
+  highlightCode,
+  initTheme,
+  renderDiff,
+  type ToolDefinition,
+} from "@earendil-works/pi-coding-agent";
 import type { TSchema } from "typebox";
 import { theme } from "../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
 import { makeEditOverride } from "./tool-factories.testing.ts";
@@ -581,25 +586,31 @@ test("grep content groups with row-like filenames → headers do not affect row 
   ]);
 });
 
-test("grep renders anchored and plain groups with shared width and folded indentation", () => {
+test("grep file groups → align and fold rows, highlighting known languages", () => {
   initTheme("dark");
   const raw = [
     "valid.ts · 2 matches",
-    "9#ABCD§  alpha",
-    "10#ABCD§    beta",
+    "9#ABCD§  const alpha = 1;",
+    "10#ABCD§    const beta = 2;",
     "",
     "invalid.txt · 2 matches",
     "100§\tbad �",
-    "7§\t\tother",
+    "101§",
+    "102§ ",
+    "103§\t\tother",
   ].join("\n");
+  const [alpha, beta] = highlightCode("const alpha = 1;\n  const beta = 2;", "typescript");
+  const fold = theme.fg("dim", "›") + " ";
   assert.deepEqual(toDisplayLines(raw, theme), [
     theme.fg("success", "valid.ts") + theme.fg("dim", " · 2 matches"),
-    theme.fg("dim", "     9: ") + theme.fg("dim", "›") + " " + theme.fg("toolOutput", "alpha"),
-    theme.fg("dim", "    10: ") + theme.fg("dim", "›") + " " + theme.fg("toolOutput", "  beta"),
+    theme.fg("dim", "     9: ") + fold + alpha,
+    theme.fg("dim", "    10: ") + fold + beta,
     theme.fg("toolOutput", ""),
     theme.fg("success", "invalid.txt") + theme.fg("dim", " · 2 matches"),
-    theme.fg("dim", "   100: ") + theme.fg("dim", "›") + " " + theme.fg("toolOutput", "bad �"),
-    theme.fg("dim", "     7: ") + theme.fg("dim", "›") + " " + theme.fg("toolOutput", "\tother"),
+    theme.fg("dim", "   100: ") + fold + theme.fg("toolOutput", "bad �"),
+    theme.fg("dim", "   101: ") + fold + theme.fg("toolOutput", ""),
+    theme.fg("dim", "   102: ") + fold + theme.fg("toolOutput", ""),
+    theme.fg("dim", "   103: ") + fold + theme.fg("toolOutput", "   other"),
   ]);
 });
 
@@ -635,7 +646,7 @@ test("terminal controls in grep output → display as literal escapes", async (t
     ].join("\n");
     assert.deepEqual(toDisplayLines(raw, unstyledTheme as typeof theme), [
       String.raw`exam\u007fple.txt · 2 matches`,
-      `   1: › ${escaped}\ttail`,
+      `   1: › ${escaped}   tail`,
       "   2: › ordinary text",
     ]);
   });
@@ -647,14 +658,27 @@ test("terminal controls in grep output → display as literal escapes", async (t
   });
 });
 
-test("grep gap row between two groups of one file → TUI keeps it between their aligned rows", () => {
+test("grep gaps → keep their place and reset syntax highlighting", () => {
   initTheme("dark");
-  const raw = ["a.txt · 2 matches", "1#ABCD§alpha", CONTEXT_GAP, "12#ABCD§beta"].join("\n");
-  assert.deepEqual(toDisplayLines(raw, theme).map(stripVTControlCharacters), [
-    "a.txt · 2 matches",
-    "    1: alpha",
-    `   ${CONTEXT_GAP}`,
-    "   12: beta",
+  const comment = "/* comment starts here";
+  const continued = "comment continues here";
+  const code = "const value = 1;";
+  const raw = [
+    "a.ts · 2 matches",
+    `1#ABCD§${comment}`,
+    `2#ABCD§${continued}`,
+    CONTEXT_GAP,
+    `12#ABCD§${code}`,
+  ].join("\n");
+  const [first, second] = highlightCode(`${comment}\n${continued}`, "typescript");
+  const [standalone] = highlightCode(code, "typescript");
+  assert.notEqual(standalone, highlightCode(`${comment}\n${continued}\n${code}`, "typescript")[2]);
+  assert.deepEqual(toDisplayLines(raw, theme), [
+    theme.fg("success", "a.ts") + theme.fg("dim", " · 2 matches"),
+    theme.fg("dim", "    1: ") + first,
+    theme.fg("dim", "    2: ") + second,
+    theme.fg("dim", `   ${CONTEXT_GAP}`),
+    theme.fg("dim", "   12: ") + standalone,
   ]);
 });
 

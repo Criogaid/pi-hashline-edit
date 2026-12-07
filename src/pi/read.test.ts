@@ -810,35 +810,46 @@ test("raw read rendering with an offset → numbers every source line from the h
     }
   }));
 
-test("read with anchors false → expanded card preserves the file lines", async () =>
+test("expanded read → folds indentation shared by all non-blank rows", async (t) =>
   withDir(async (dir) => {
     const tool = makeReadOverride(dir, DEFAULT_CONFIG);
-    const render = tool.renderResult;
-    assert.ok(render);
-    const args = { path: "raw.txt", anchors: false };
-    await writeFile(join(dir, args.path), "first\nsecond\n");
-    const result = await callTool(tool, args);
-    const rendered = render(result, { expanded: true, isPartial: false }, stubTheme, {
-      args,
-      state: {},
-      cwd: dir,
-      toolCallId: "test",
-      lastComponent: undefined,
-      invalidate() {},
-      executionStarted: true,
-      durationMs: undefined,
-      outputPad: 1,
-      keyText: () => "",
-      keyHint: (_key, description) => description,
-      argsComplete: true,
-      isPartial: false,
-      expanded: true,
-      showImages: false,
-      isError: false,
-    })
-      .render(120)
-      .map((line) => line.trimEnd());
-    assert.deepEqual(rendered.slice(1), ["   1: first", "   2: second"]);
+    const path = "rows.txt";
+    await writeFile(join(dir, path), "top\n\tfirst\n\n \n\t\tsecond\n");
+    const options = { expanded: true, isPartial: false };
+    const cases = [
+      { offset: 1, rows: ["   1: top", "   2:    first", "   3:", "   4:", "   5:       second"] },
+      { offset: 2, rows: ["   2: › first", "   3: ›", "   4: ›", "   5: ›    second"] },
+    ];
+
+    for (const anchors of [true, false]) {
+      for (const { offset, rows } of cases) {
+        await t.test(`anchors: ${anchors}, offset: ${offset}`, async () => {
+          const args = { path, anchors, offset };
+          const result = await callTool(tool, args);
+          const rendered = tool
+            .renderResult(result, options, stubTheme, {
+              ...options,
+              args,
+              state: {},
+              cwd: dir,
+              toolCallId: "read-indentation",
+              lastComponent: undefined,
+              invalidate() {},
+              executionStarted: true,
+              durationMs: undefined,
+              outputPad: 1,
+              keyText: () => "",
+              keyHint: (_key, description) => description,
+              argsComplete: true,
+              showImages: false,
+              isError: false,
+            })
+            .render(120)
+            .map((line) => line.trimEnd());
+          assert.deepEqual(rendered.slice(1), rows);
+        });
+      }
+    }
   }));
 
 test("terminal controls in read output → display as literal escapes in the expanded card", async (t) =>
