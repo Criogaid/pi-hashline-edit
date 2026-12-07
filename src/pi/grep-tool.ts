@@ -1,5 +1,5 @@
 /**
- * Override grep: valid UTF-8 results feed edit; malformed UTF-8 uses non-editable previews.
+ * Override grep: content rows with anchors enabled can feed edit when UTF-8 is valid.
  * grep-scope admits paths, grep-candidates selects candidates with rg, grep-search matches
  * them with native JavaScript (core/search), grep-output states the payload and every report
  * fact, and grep-render draws the card. This module owns the schema and execution order.
@@ -43,6 +43,8 @@ import {
   type ReportArgumentIssue,
 } from "./argument-validation.ts";
 
+const DEFAULT_OUTPUT_MODE = "content";
+
 /** A list field: arrays only, because strict sampling cannot take a string-or-array union. */
 const nonEmptyStrings = (description: string) =>
   Type.Array(Type.String({ minLength: 1 }), { minItems: 1, description });
@@ -75,10 +77,12 @@ function createGrepSchema({ defaultLimit, defaultContext }: HashlineEditConfig["
         description:
           "true: match the text exactly, including regex punctuation; use it for names, paths, and code snippets. false: JavaScript regex, where foo(0) matches foo0; use it only for an intentional regex.",
       }),
-      anchors: Type.Boolean({
-        description:
-          "In content output, true adds LINE#HASH edit anchors for valid UTF-8 and false shows numbered match and context lines without checksums. Files and count output use paths and counts.",
-      }),
+      anchors: Type.Optional(
+        Type.Boolean({
+          description:
+            "Required in content mode, which is the default. true adds LINE#HASH edit anchors for valid UTF-8. false shows plain numbered match and context lines. Omit for files and count modes.",
+        }),
+      ),
       ignoreCase: Type.Optional(
         Type.Boolean({
           description:
@@ -117,14 +121,22 @@ function streamedList(value: string | readonly string[] | null | undefined): rea
   return value == null ? [] : typeof value === "string" ? [value] : value;
 }
 
-/** Validate JavaScript syntax once; the search never rejects a pattern V8 accepts. */
 function checkGrepArguments(args: unknown, report: ReportArgumentIssue) {
-  const { pattern, literal } = (args ?? {}) as Record<string, unknown>;
+  const { anchors, outputMode, pattern, literal } = (args ?? {}) as Record<string, unknown>;
+  if ((outputMode ?? DEFAULT_OUTPUT_MODE) === "content" && anchors === undefined)
+    report("anchors", "is required in content mode (true or false)");
   const fields = Array.isArray(pattern)
     ? Array.from(pattern, (value, index) => [`pattern[${index}]`, value] as const)
     : [];
   checkRegexArguments("flags", GREP_FLAGS, literal !== false, fields, report);
   return noArgumentProduct;
+}
+
+function checkRawGrepAnchors(args: unknown, report: ReportArgumentIssue): void {
+  // Pi treats null as omission for optional fields. Content mode checks for the missing value.
+  if (typeof args === "object" && args !== null && "anchors" in args && args.anchors === null)
+    return;
+  checkRawAnchors(args, report);
 }
 
 /** Build the grep override (a ToolDefinition fragment for registerTool). */
@@ -136,7 +148,7 @@ export function makeGrepOverride({ cwd, config, budgets }: ToolEnvironment) {
     cwd,
     budgets,
     checkGrepArguments,
-    checkRawAnchors,
+    checkRawGrepAnchors,
   );
   const defaultPaths = [{ absolutePath: resolve(cwd), spelling: "." }];
 
@@ -144,7 +156,7 @@ export function makeGrepOverride({ cwd, config, budgets }: ToolEnvironment) {
     name: "grep" as const,
     label: "grep",
     description:
-      "Search file contents. In content mode, set anchors to true for LINE#HASH edit anchors on valid UTF-8 or false for plain numbered rows. Invalid UTF-8 has plain previews. Files/count modes return paths or matching-line counts. NUL-containing files are skipped. Directory searches respect ignore rules except for files and directories a positive glob matches, and skip .git and linked directories, even beneath a directory named in path; to search an ignored file or one of those directories, name it itself in path. Use this tool instead of running rg or grep in a shell to search files.",
+      "Search file contents. Content mode requires anchors: true for LINE#HASH edit anchors on valid UTF-8 or anchors: false for plain numbered rows. Invalid UTF-8 has plain previews. For paths or matching-line counts, use files or count mode and omit anchors. NUL-containing files are skipped. Directory searches respect ignore rules except for files and directories a positive glob matches, and skip .git and linked directories, even beneath a directory named in path; to search an ignored file or one of those directories, name it itself in path. Use this tool instead of running rg or grep in a shell to search files.",
     promptSnippet: "Search file contents",
     promptGuidelines: [
       "When you need several independent searches, send them as separate grep calls in one response; they run in parallel.",
@@ -176,7 +188,7 @@ export function makeGrepOverride({ cwd, config, budgets }: ToolEnvironment) {
       if (context.isError) return renderToolError(result, "grep", theme, expanded, context);
       const { content, report } = splitReport(result, "grep");
       const payload = content[0];
-      const mode = context.args?.outputMode ?? "content";
+      const mode = context.args?.outputMode ?? DEFAULT_OUTPUT_MODE;
       const lines =
         payload?.type !== "text"
           ? []
@@ -200,7 +212,7 @@ export function makeGrepOverride({ cwd, config, budgets }: ToolEnvironment) {
         throwIfCancelled(signal);
         const patterns = params.pattern;
         const effectiveLimit = params.limit ?? config.grep.defaultLimit;
-        const outputMode = params.outputMode ?? "content";
+        const outputMode = params.outputMode ?? DEFAULT_OUTPUT_MODE;
         const { literal } = params;
         const query = {
           patterns,

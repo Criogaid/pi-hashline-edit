@@ -472,7 +472,7 @@ test("matched files → full-line hash anchors", async () => {
     const fake = fakeBackend({ paths: [a, b] });
 
     const tool = makeMockGrep(dir, DEFAULT_CONFIG, fake.backend);
-    assert.deepEqual(tool.parameters.required, ["pattern", "literal", "anchors"]);
+    assert.deepEqual(tool.parameters.required, ["pattern", "literal"]);
     const result = await call(tool, { literal: true, anchors: true, pattern: "alpha" });
     const output = text(result);
     assert.match(output, /a\.ts · 2 matches/);
@@ -508,7 +508,7 @@ test("grep payload blocks → only a single complete content or count block omit
         path: dir,
         pattern: "needle",
         literal: true,
-        anchors: true,
+        ...(outputMode === "content" ? { anchors: true } : {}),
         outputMode,
       });
       assert.equal(result.isError, undefined);
@@ -1074,7 +1074,6 @@ test("scope filters and output modes → confirmed files and counts are preserve
       path: ["a.ts", "b.ts"],
       glob: ["*.ts", "!**/*.test.ts"],
       literal: true,
-      anchors: true,
       outputMode: "files",
     });
     assert.deepEqual(text(files).split("\n").sort(), ["a.ts", "b.ts"]);
@@ -1085,7 +1084,6 @@ test("scope filters and output modes → confirmed files and counts are preserve
 
     const count = await call(makeMockGrep(dir, DEFAULT_CONFIG, fake.backend), {
       literal: true,
-      anchors: true,
       pattern: "foo",
       outputMode: "count",
     });

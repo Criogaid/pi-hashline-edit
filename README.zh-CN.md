@@ -121,7 +121,7 @@ grep 卡片以转义形式显示文件路径和计数行中的终端控制字符
 
 模型能看到每个工具完整的参数 schema，定义位于 [`src/pi/`](src/pi/) 下的各工具文件。
 
-`read` 和 `grep` 都要求显式传入 JSON 布尔值 `anchors`。
+`read` 和 `grep` 的默认 `content` 模式都要求显式传入 JSON 布尔值 `anchors`。`grep` 的 `files` 和 `count` 模式可以省略 `anchors`。启用约束采样时，提供方用 `null` 表示省略的字段。
 
 在提供方支持时，所有工具都请求约束采样（Pi 的 `constrainedSampling`：提供方把模型输出限制在工具的 strict JSON schema 内），模型因此无法写出 schema 未声明的字段或取值，也无法超出 edit 的操作数上限。这时调用中没用到的可选字段都写 `null`，edit 每个操作里其 `action` 用不到的字段也一样。出于同一原因，grep 的 `pattern`、`path` 和 `glob` 只接受数组；在其他提供方上，Pi 会把单个字符串包成数组。
 

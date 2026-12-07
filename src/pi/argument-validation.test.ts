@@ -1111,11 +1111,11 @@ test("bounded additional-property diagnostics → preserve exact keys despite po
   );
 });
 
-test("read and grep require a strict anchors boolean before and after hooks", async () => {
+test("read and grep content require a strict anchors boolean before and after hooks", async () => {
   const cwd = process.cwd();
   const scenarios = [
     { tool: makeReadOverride(cwd, DEFAULT_CONFIG), args: { path: "unused.txt" } },
-    ...["content", "files", "count"].map((outputMode) => ({
+    ...[undefined, null, "content"].map((outputMode) => ({
       tool: makeGrepOverride(cwd, DEFAULT_CONFIG),
       args: { pattern: ["text"], literal: true, outputMode },
     })),
@@ -1141,6 +1141,18 @@ test("read and grep require a strict anchors boolean before and after hooks", as
           );
           return true;
         },
+      );
+    }
+  }
+});
+
+test("grep files and count reject supplied anchors that coerce to booleans", async () => {
+  const tool = makeGrepOverride(process.cwd(), DEFAULT_CONFIG);
+  for (const outputMode of ["files", "count"]) {
+    for (const anchors of ["false", "true", 0, 1]) {
+      await assert.rejects(
+        callTool(tool, { pattern: ["text"], literal: true, outputMode, anchors }),
+        rejectsArgument("anchors", /boolean/),
       );
     }
   }

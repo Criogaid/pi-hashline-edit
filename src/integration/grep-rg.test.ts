@@ -1114,7 +1114,6 @@ test("files and count modes aggregate only matching lines inside the limit", asy
     const tool = makeGrepOverride(directory, DEFAULT_CONFIG);
     const query = {
       literal: true,
-      anchors: true,
       pattern: "needle",
       path: [first, second],
       limit: 1,
@@ -1140,7 +1139,7 @@ test("files and count modes aggregate only matching lines inside the limit", asy
     const complete = await invoke(
       tool,
       "count-all",
-      { ...query, outputMode: "count", limit: 10 },
+      { ...query, outputMode: "count", limit: 10, anchors: null },
       undefined,
       undefined,
     );
@@ -1149,7 +1148,7 @@ test("files and count modes aggregate only matching lines inside the limit", asy
     const contextual = await invoke(
       tool,
       "content",
-      { ...query, path: first, outputMode: "content", context: 1 },
+      { ...query, path: first, outputMode: "content", context: 1, anchors: true },
       undefined,
       undefined,
     );

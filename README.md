@@ -121,7 +121,7 @@ An `edit` call puts its small locator first: `path`, `steps`, then optional `the
 
 The model sees each tool's full parameter schema; the definitions live in the tool files under [`src/pi/`](src/pi/).
 
-`read` and `grep` require an explicit JSON boolean for `anchors`.
+`read` and the default `content` mode of `grep` require an explicit JSON boolean for `anchors`. Omit `anchors` in `files` and `count` modes. With constrained sampling, the provider represents the omitted field as `null`.
 
 Every tool asks for constrained sampling (Pi's `constrainedSampling`: the provider restricts the model's output to the tool's strict JSON schema) where the provider supports it, so the model cannot emit fields or values the schema does not declare, or exceed edit's operation limit. Optional fields the call does not use are then written as `null`, including each edit operation's fields that its `action` does not take. For the same reason, grep's `pattern`, `path`, and `glob` take arrays only; on other providers Pi wraps a single string into an array.
 
