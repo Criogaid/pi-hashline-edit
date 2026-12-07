@@ -36,6 +36,7 @@ import { serializePath } from "./path.ts";
 import {
   escapeControls,
   renderCardBody,
+  renderPlainOutputLine,
   renderToolError,
   reportLines,
   splitReport,
@@ -98,7 +99,8 @@ const READ_HEADER = /^(.+?) · ((\d+) lines?(?: \(from line (\d+)\))?(?: · no t
  * `anchors: false` have no prefix and are numbered from the header's offset), and
  * syntax-highlight the code block by the file's language (falls back to a
  * single `toolOutput` color when the language is unknown or the highlight
- * line count diverges). Notices are report facts, rendered from the report.
+ * line count diverges). An unrecognized anchor row displays the entire body as literal text.
+ * Notices are rendered from report facts.
  */
 function renderReadBody(
   text: string,
@@ -111,6 +113,8 @@ function renderReadBody(
   // Interpolation also coerces text supplied by result hooks for unanchored reads.
   const lines = (plain ? `${plainHeader}\n${text}` : text).split("\n");
   const header = READ_HEADER.exec(lines[0]);
+  // An anchored result with no rows still has an LF after its header.
+  if (!plain && lines.at(-1) === "") lines.pop();
   const out = header
     ? [theme.fg("success", escapeControls(header[1])) + theme.fg("dim", ` · ${header[2]}`)]
     : [];
@@ -131,7 +135,10 @@ function renderReadBody(
   const detabbed: string[] = [];
   for (let i = bodyStart; i < lines.length; i++) {
     const row = parseRow(lines[i], i);
-    if (!row) break;
+    if (!row)
+      return out
+        .concat(lines.slice(bodyStart).map((line) => renderPlainOutputLine(line, theme)))
+        .join("\n");
     lineNos.push(row.lineNo);
     detabbed.push(escapeControls(row.content.replace(/\t/g, "   ")));
   }

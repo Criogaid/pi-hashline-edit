@@ -673,6 +673,57 @@ test("Unicode line separators in a read path or middle row → renders every fol
   }
 });
 
+test("read expanded card → displays the original body when anchor rows cannot be parsed", async (t) =>
+  withDir(async (dir) => {
+    const args = { path: "rows.txt" };
+    const tool = makeReadOverride(dir, DEFAULT_CONFIG);
+    const options = { expanded: true, isPartial: false };
+    const render = (result: Awaited<ReturnType<typeof tool.execute>>) =>
+      tool
+        .renderResult(result, options, stubTheme, {
+          ...options,
+          args,
+          cwd: dir,
+          toolCallId: "read-plain-fallback",
+          state: {},
+          lastComponent: undefined,
+          durationMs: undefined,
+          invalidate() {},
+          executionStarted: true,
+          argsComplete: true,
+          isError: false,
+          showImages: false,
+          outputPad: 0,
+          keyText: () => "",
+          keyHint: (_key, description) => description,
+        })
+        .render(120)
+        .map((line) => line.trimEnd());
+
+    await t.test("a result hook adds an unrecognized row between anchor rows", async () => {
+      await writeFile(join(dir, args.path), "first\nsecond\n");
+      const result = await callTool(tool, args);
+      const payload = result.content[0];
+      assert.equal(payload.type, "text");
+      const [header, first, second] = payload.text.split("\n");
+      const text = [header, first, "hook\u0007note", second].join("\n");
+      assert.deepEqual(render({ ...result, content: [{ type: "text", text }] }), [
+        header,
+        first,
+        String.raw`hook\u0007note`,
+        second,
+      ]);
+    });
+
+    await t.test("an empty file has only its header", async () => {
+      await writeFile(join(dir, args.path), "");
+      const result = await callTool(tool, args);
+      const payload = result.content[0];
+      assert.equal(payload.type, "text");
+      assert.deepEqual(render(result), [payload.text.trimEnd()]);
+    });
+  }));
+
 test("raw read rendering with an offset → numbers every source line from the header without parsing its content", async () =>
   withDir(async (dir) => {
     const tool = makeReadOverride(dir, DEFAULT_CONFIG);
